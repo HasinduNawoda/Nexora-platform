@@ -1,0 +1,111 @@
+name: Nexora CD
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: cd-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish-images:
+    name: Build & Push Container Images (GHCR)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: backend
+            context: ./backend
+            dockerfile: ./backend/Dockerfile
+            build_args: ""
+          - name: frontend
+            context: ./frontend
+            dockerfile: ./frontend/Dockerfile
+            build_args: VITE_API_URL=/api
+          - name: ml
+            context: ./ml-service
+            dockerfile: ./ml-service/Dockerfile
+            build_args: ""
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push ${{ matrix.name }} image
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          push: true
+          build-args: ${{ matrix.build_args }}
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/nexora-${{ matrix.name }}:sha-${{ github.sha }}
+            ghcr.io/${{ github.repository_owner }}/nexora-${{ matrix.name }}:latest
+          cache-from: type=gha,scope=cd-${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=cd-${{ matrix.name }}
+
+  deploy-cloudflare-worker:
+    name: Deploy Edge Frontend (Cloudflare Workers)
+    runs-on: ubuntu-latest
+    if: vars.ENABLE_CLOUDFLARE_CD == 'true'
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build & Deploy Worker
+        env:
+          VITE_API_URL: /api
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          npm ci
+          npm run build
+          npx wrangler deploy
+
+  deploy-vps:
+    name: Roll Out Containers to VPS
+    runs-on: ubuntu-latest
+    needs: [publish-images]
+    if: vars.ENABLE_VPS_CD == 'true'
+
+    steps:
+      - name: Deploy via SSH
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          DEPLOY_DIR: ${{ vars.VPS_DEPLOY_DIR || '/opt/nexora' }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh -o StrictHostKeyChecking=accept-new -i ~/.ssh/deploy_key "${VPS_USER}@${VPS_HOST}" \
+            "cd ${DEPLOY_DIR} && docker compose pull && docker compose up -d --remove-orphans"

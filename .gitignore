@@ -1,0 +1,44 @@
+# Environment & local secrets
+.env
+.env.*
+!.env.example
+application-local.properties
+application-dev.properties
+credentials.json
+tokens/
+
+# Java / Maven
+target/
+build/
+!**/src/main/**/target/
+!**/src/test/**/target/
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+# Node / Frontend
+node_modules/
+dist/
+dist-ssr/
+
+# Python / ML Service
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+ml-service/.cache/
+
+# IDEs & OS
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/*
+!.vscode/extensions.json
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local unreferenced media / scratch
+1008.mp4

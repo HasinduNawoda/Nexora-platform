@@ -1,0 +1,60 @@
+{
+  "version": "logreg-hybrid-mmr-v1",
+  "trained_at": "2026-12-16T13:04:37.594962+00:00",
+  "weights": {
+    "semantic": 0.129,
+    "category": 0.517,
+    "depth": 0.157,
+    "tech_level": 0.0923,
+    "media": 0.0483,
+    "recency": 0.0451,
+    "popularity": 0.0113
+  },
+  "default_weights": {
+    "semantic": 0.34,
+    "category": 0.24,
+    "depth": 0.12,
+    "tech_level": 0.12,
+    "media": 0.06,
+    "recency": 0.08,
+    "popularity": 0.04
+  },
+  "validation_metrics": {
+    "roc_auc": 0.7961,
+    "log_loss": 0.505,
+    "train_samples": 1710,
+    "val_samples": 570
+  },
+  "offline_benchmark": [
+    {
+      "model": "popularity_baseline",
+      "k": 5,
+      "num_users": 40,
+      "precision@5": 0.4,
+      "recall@5": 0.088,
+      "ndcg@5": 0.2626,
+      "catalog_coverage": 0.1167,
+      "intra_list_diversity": 0.7896
+    },
+    {
+      "model": "semantic_cosine_baseline",
+      "k": 5,
+      "num_users": 40,
+      "precision@5": 0.88,
+      "recall@5": 0.1961,
+      "ndcg@5": 0.6392,
+      "catalog_coverage": 0.9167,
+      "intra_list_diversity": 0.5597
+    },
+    {
+      "model": "hybrid_mmr_ranker",
+      "k": 5,
+      "num_users": 40,
+      "precision@5": 0.885,
+      "recall@5": 0.1968,
+      "ndcg@5": 0.7696,
+      "catalog_coverage": 0.95,
+      "intra_list_diversity": 0.7151
+    }
+  ]
+}

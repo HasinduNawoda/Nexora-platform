@@ -1,0 +1,9 @@
+target/
+.git/
+.idea/
+.mvn/wrapper/maven-wrapper.jar
+src/main/resources/application-local.properties
+src/main/resources/application-dev.properties
+src/main/resources/credentials.json
+tokens/
+*.log
