@@ -392,9 +392,9 @@ export default function EmaChatWidget() {
         aria-expanded={isOpen}
         whileHover={{ scale: 1.08 }}
         whileTap={{ scale: 0.92 }}
-        className="fixed bottom-6 left-6 z-40 cursor-pointer border-0 bg-transparent p-0 focus:outline-none"
+        className="fixed bottom-4 left-4 z-40 cursor-pointer border-0 bg-transparent p-0 focus:outline-none"
       >
-        <EmaMascot size={76} isOpen={isOpen} trackCursor={!isOpen} />
+        <EmaMascot size={64} isOpen={isOpen} trackCursor={!isOpen} />
       </motion.button>
 
       {/* Dark Nexora-branded draggable, horizontally resizable floating chat window */}

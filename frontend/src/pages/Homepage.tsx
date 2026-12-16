@@ -12,6 +12,10 @@ export default function Homepage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
+  useEffect(() => {
+    document.title = "Nexora — AI & Technology News";
+  }, []);
+
   // Category state is seeded from the URL (e.g. footer links to
   // /?category=AI) and kept in sync as the reader clicks around, so the
   // current filter is always shareable/bookmarkable. The category list
@@ -125,7 +129,9 @@ export default function Homepage() {
           <h2 className="font-mono text-xs uppercase tracking-widest text-slate-400">
             Latest signal
           </h2>
-          <span className="font-mono text-xs text-slate-400">{ordered.length} stories</span>
+          <span className="font-mono text-xs text-slate-400">
+            {ordered.length} {ordered.length === 1 ? "story" : "stories"}
+          </span>
         </div>
 
         <div>

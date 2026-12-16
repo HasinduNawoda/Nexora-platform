@@ -44,6 +44,13 @@ function formatDate(iso: string): string {
   }
 }
 
+function computeReadTime(blocks: ContentBlock[]): string {
+  const words = blocks
+    .filter((b): b is Extract<ContentBlock, { text: string }> => "text" in b)
+    .reduce((sum, b) => sum + (b.text.trim() ? b.text.trim().split(/\s+/).length : 0), 0);
+  return `${Math.max(1, Math.ceil(words / 200))} min`;
+}
+
 function toFrontend(b: BackendArticle): Article {
   let content: ContentBlock[] = [];
   try {
@@ -62,7 +69,7 @@ function toFrontend(b: BackendArticle): Article {
     content,
     author: b.author,
     date: formatDate(b.date),
-    readTime: b.readTime,
+    readTime: b.readTime?.trim() || computeReadTime(content),
     views: formatViews(b.views),
     featured: b.featured,
     status: b.status,
@@ -148,6 +155,7 @@ export async function saveArticle(input: ArticleInput): Promise<Article> {
     metaTitle: input.metaTitle,
     metaDescription: input.metaDescription,
     imagePath: input.imagePath,
+    readTime: computeReadTime(input.content),
     date: new Date().toISOString().split("T")[0],
     // The backend links articles to categories by id (Article.categories is
     // a @ManyToMany to Category). Sending {id} placeholders is enough — the
