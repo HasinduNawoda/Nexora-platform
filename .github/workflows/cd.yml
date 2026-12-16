@@ -16,7 +16,7 @@ permissions:
 jobs:
   publish-images:
     name: Build & Push Container Images (GHCR)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -45,8 +45,10 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Set up Docker Buildx
+      - name: Set up Docker Buildx (local engine)
         uses: docker/setup-buildx-action@v3
+        with:
+          driver: docker
 
       - name: Build and push ${{ matrix.name }} image
         uses: docker/build-push-action@v6
@@ -58,12 +60,10 @@ jobs:
           tags: |
             ghcr.io/${{ github.repository_owner }}/nexora-${{ matrix.name }}:sha-${{ github.sha }}
             ghcr.io/${{ github.repository_owner }}/nexora-${{ matrix.name }}:latest
-          cache-from: type=gha,scope=cd-${{ matrix.name }}
-          cache-to: type=gha,mode=max,scope=cd-${{ matrix.name }}
 
   deploy-cloudflare-worker:
     name: Deploy Edge Frontend (Cloudflare Workers)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     if: vars.ENABLE_CLOUDFLARE_CD == 'true'
     defaults:
       run:
@@ -92,7 +92,7 @@ jobs:
 
   deploy-vps:
     name: Roll Out Containers to VPS
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: [publish-images]
     if: vars.ENABLE_VPS_CD == 'true'
 
