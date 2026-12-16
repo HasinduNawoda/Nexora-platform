@@ -60,6 +60,8 @@ jobs:
           context: ${{ matrix.context }}
           file: ${{ matrix.dockerfile }}
           push: true
+          provenance: false
+          sbom: false
           build-args: ${{ matrix.build_args }}
           tags: |
             ghcr.io/${{ steps.meta.outputs.owner_lc }}/nexora-${{ matrix.name }}:sha-${{ github.sha }}
