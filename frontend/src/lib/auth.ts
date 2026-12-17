@@ -17,6 +17,20 @@ export function subscribeAuth(callback: () => void): () => void {
   return () => window.removeEventListener(AUTH_CHANGE_EVENT, callback);
 }
 
+export function isSafeAvatarUrl(raw?: string | null): boolean {
+  if (!raw) return false;
+  const trimmed = raw.trim();
+  if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+    return true;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
 export function getCachedSession(): AuthSession | null {
   if (!getAuthToken()) {
     cachedSession = null;
@@ -43,10 +57,15 @@ export async function refreshAuthSession(force = false): Promise<AuthSession | n
   }
 
   inflightCheck = api
-    .get<{ username: string; role?: UserRole }>("/auth/me")
+    .get<{ username: string; role?: UserRole; email?: string | null; avatarUrl?: string | null }>("/auth/me")
     .then((res) => {
       const role: UserRole = res.role === "ADMIN" ? "ADMIN" : "USER";
-      cachedSession = { username: res.username, role };
+      cachedSession = {
+        username: res.username,
+        role,
+        email: res.email ?? null,
+        avatarUrl: res.avatarUrl ?? null,
+      };
       lastCheckedToken = token;
       notifyAuthChange();
       return cachedSession;
@@ -75,11 +94,18 @@ export async function loginReader(username: string, password: string, website = 
   return refreshAuthSession(true);
 }
 
-export async function registerReader(username: string, password: string, website = ""): Promise<AuthSession | null> {
+export async function registerReader(
+  username: string,
+  password: string,
+  website = "",
+  email = ""
+): Promise<AuthSession | null> {
+  const trimmedEmail = email.trim();
   const { token } = await api.post<{ token: string }>("/auth/register", {
     username: username.trim(),
     password,
     website,
+    ...(trimmedEmail ? { email: trimmedEmail } : {}),
   });
   setAuthToken(token);
   return refreshAuthSession(true);

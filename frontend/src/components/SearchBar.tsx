@@ -158,7 +158,7 @@ export default function SearchBar({
           aria-controls="search-suggestions"
           aria-autocomplete="list"
           autoComplete="off"
-          className="w-full rounded-full border border-slate-200 bg-white py-2.5 pl-10 pr-10 text-[15px] text-slate-800 shadow-sm placeholder:text-slate-400 transition-all duration-150 hover:border-slate-300 hover:shadow focus:border-[#3D5AFE] focus:shadow-md focus:shadow-[#3D5AFE]/10 focus:outline-none focus:ring-4 focus:ring-[#3D5AFE]/15"
+          className="w-full rounded-full border border-slate-200 bg-white py-2.5 pl-10 pr-10 text-[15px] text-slate-800 shadow-sm placeholder:text-slate-400 transition-all duration-150 hover:border-slate-300 hover:shadow focus:border-[#5B5BD6] focus:shadow-md focus:shadow-[#7C3AED]/15 focus:outline-none focus:ring-4 focus:ring-[#7C3AED]/15"
         />
         {query ? (
           <button

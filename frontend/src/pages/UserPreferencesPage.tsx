@@ -112,7 +112,7 @@ export default function UserPreferencesPage() {
       <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
         <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <p className="font-mono text-xs uppercase tracking-widest text-[#3D5AFE]">
+            <p className="nexora-text-gradient font-mono text-xs font-semibold uppercase tracking-widest">
               {isOnboarding ? "Step 1 · Personalize your signal" : "Personalization profile"}
             </p>
             <h1 className="mt-1 font-display text-3xl font-bold text-[#0B0F1A]">
@@ -125,7 +125,7 @@ export default function UserPreferencesPage() {
           {!isOnboarding && (
             <Link
               to="/for-you"
-              className="rounded-md border border-slate-200 bg-white px-3.5 py-2 font-mono text-xs font-medium text-slate-700 hover:border-slate-300"
+              className="nexora-border-pill rounded-md px-3.5 py-2 font-mono text-xs font-medium text-slate-700"
             >
               ← Back to For You
             </Link>
@@ -156,8 +156,8 @@ export default function UserPreferencesPage() {
                       onClick={() => toggleCategory(cat.id)}
                       className={`cursor-pointer rounded-full px-4 py-1.5 font-mono text-xs font-medium uppercase tracking-wide transition ${
                         active
-                          ? "bg-[#3D5AFE] text-white shadow-sm"
-                          : "border border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300"
+                          ? "nexora-btn"
+                          : "border border-slate-200 bg-slate-50 text-slate-600 hover:border-[#7C3AED]/40"
                       }`}
                     >
                       {cat.name}
@@ -183,7 +183,7 @@ export default function UserPreferencesPage() {
                     }}
                     className={`cursor-pointer rounded-lg border p-3.5 text-left transition ${
                       preferredDepth === opt.value
-                        ? "border-[#3D5AFE] bg-[#3D5AFE]/5 ring-1 ring-[#3D5AFE]"
+                        ? "nexora-border-card-tinted"
                         : "border-slate-200 hover:border-slate-300"
                     }`}
                   >
@@ -210,7 +210,7 @@ export default function UserPreferencesPage() {
                     }}
                     className={`cursor-pointer rounded-lg border p-3.5 text-left transition ${
                       preferredTechLevel === opt.value
-                        ? "border-[#3D5AFE] bg-[#3D5AFE]/5 ring-1 ring-[#3D5AFE]"
+                        ? "nexora-border-card-tinted"
                         : "border-slate-200 hover:border-slate-300"
                     }`}
                   >
@@ -237,7 +237,7 @@ export default function UserPreferencesPage() {
                     }}
                     className={`cursor-pointer rounded-lg border p-3.5 text-left transition ${
                       preferredMediaFormat === opt.value
-                        ? "border-[#3D5AFE] bg-[#3D5AFE]/5 ring-1 ring-[#3D5AFE]"
+                        ? "nexora-border-card-tinted"
                         : "border-slate-200 hover:border-slate-300"
                     }`}
                   >
@@ -267,7 +267,7 @@ export default function UserPreferencesPage() {
               <button
                 type="submit"
                 disabled={saving}
-                className="cursor-pointer rounded-md bg-[#0B0F1A] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1a2238] disabled:opacity-60"
+                className="nexora-btn cursor-pointer rounded-md px-5 py-2.5 text-sm font-semibold disabled:opacity-60"
               >
                 {saving ? "Saving…" : isOnboarding ? "Save & open For You" : "Save preferences"}
               </button>

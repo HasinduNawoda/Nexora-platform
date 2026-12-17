@@ -30,7 +30,12 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       const path = window.location.pathname;
       if (path.startsWith("/admin") && !path.startsWith("/admin/login")) {
         window.location.href = "/admin/login?expired=1";
-      } else if (path.startsWith("/for-you") || path.startsWith("/preferences")) {
+      } else if (
+        path.startsWith("/for-you") ||
+        path.startsWith("/preferences") ||
+        path.startsWith("/history") ||
+        path.startsWith("/settings")
+      ) {
         window.location.href = "/login?expired=1";
       }
     }

@@ -138,6 +138,8 @@ export type UserRole = "ADMIN" | "USER";
 export interface AuthSession {
   username: string;
   role: UserRole;
+  email?: string | null;
+  avatarUrl?: string | null;
 }
 
 export type ReadingDepth = "ANY" | "QUICK_BRIEF" | "STANDARD" | "DEEP_DIVE";
@@ -235,6 +237,39 @@ export interface ArticleComment {
 
 export interface CommentsPage {
   items: ArticleComment[];
+  page: number;
+  totalPages: number;
+  totalElements: number;
+}
+
+export interface UserProfile {
+  username: string;
+  email?: string | null;
+  avatarUrl?: string | null;
+  createdAt?: string | null;
+}
+
+export interface ReadingHistoryItem {
+  id: number;
+  title: string;
+  slug: string;
+  excerpt: string;
+  author?: string | null;
+  date?: string | null;
+  readTime?: string | null;
+  views: number;
+  commentCount?: number;
+  imagePath?: string | null;
+  categories: string[];
+  lastEventType?: string | null;
+  completed: boolean;
+  scrollPercent?: number | null;
+  dwellSeconds?: number | null;
+  lastInteractedAt?: string | null;
+}
+
+export interface ReadingHistoryPage {
+  items: ReadingHistoryItem[];
   page: number;
   totalPages: number;
   totalElements: number;

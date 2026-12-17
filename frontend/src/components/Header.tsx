@@ -1,7 +1,8 @@
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type { Article, CategoryFilter } from "../types";
 import { useCategories } from "../lib/categories";
-import { logoutSession, useAuthSession } from "../lib/auth";
+import { isSafeAvatarUrl, logoutSession, useAuthSession } from "../lib/auth";
 import SearchBar from "./SearchBar";
 import Logo from "./Logo";
 
@@ -28,9 +29,36 @@ export default function Header({
   const navigate = useNavigate();
   const { categories } = useCategories();
   const { session } = useAuthSession();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
   const navTabs: CategoryFilter[] = ["All", ...categories.map((c) => c.name), "Uncategorized"];
 
+  const avatarSrc =
+    session?.avatarUrl && isSafeAvatarUrl(session.avatarUrl) ? session.avatarUrl : "/user-icon.png";
+
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    const handleOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleEsc);
+    };
+  }, [menuOpen]);
+
   const handleSignOut = async () => {
+    setMenuOpen(false);
     await logoutSession();
     navigate("/");
   };
@@ -51,56 +79,169 @@ export default function Header({
           />
         </div>
 
-        {session?.role === "USER" ? (
-          <div className="flex shrink-0 items-center gap-2">
-            <Link
-              to="/for-you"
-              className="rounded-md bg-[#3D5AFE] px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-[#2f49e0]"
-            >
-              For You
-            </Link>
-            <Link
-              to="/preferences"
-              className="hidden rounded-md border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 transition-colors hover:border-slate-300 sm:inline-block"
-            >
-              Preferences
-            </Link>
-            <button
-              type="button"
-              onClick={() => void handleSignOut()}
-              className="cursor-pointer rounded-md border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100"
-            >
-              Sign out
-            </button>
-          </div>
-        ) : session?.role === "ADMIN" ? (
-          <div className="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              onClick={() => navigate("/admin")}
-              className="cursor-pointer rounded-md bg-[#0B0F1A] px-3.5 py-1.5 text-sm font-medium text-white transition-colors hover:bg-[#1a2238] focus:outline-none focus:ring-2 focus:ring-[#3D5AFE]/40"
-            >
-              Admin
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleSignOut()}
-              className="cursor-pointer rounded-md border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100"
-            >
-              Sign out
-            </button>
+        {session ? (
+          <div className="flex shrink-0 items-center gap-2.5">
+            {session.role === "USER" ? (
+              <Link
+                to="/for-you"
+                className="nexora-btn rounded-md px-3.5 py-1.5 text-sm font-medium"
+              >
+                For You
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={() => navigate("/admin")}
+                className="nexora-btn cursor-pointer rounded-md px-3.5 py-1.5 text-sm font-medium"
+              >
+                Admin
+              </button>
+            )}
+
+            {/* Upper-right User Profile Avatar + Dropdown */}
+            <div className="relative" ref={menuRef}>
+              <button
+                type="button"
+                onClick={() => setMenuOpen((prev) => !prev)}
+                aria-expanded={menuOpen}
+                aria-haspopup="menu"
+                aria-label="Open profile menu"
+                title={`@${session.username}`}
+                className="nexora-ring-avatar flex h-9 w-9 cursor-pointer items-center justify-center rounded-full p-[2px] shadow-sm transition-transform hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]/40"
+              >
+                <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-white">
+                  <img
+                    src={avatarSrc}
+                    alt={`${session.username} profile`}
+                    className="h-full w-full object-cover"
+                  />
+                </span>
+              </button>
+
+              {menuOpen && (
+                <div
+                  role="menu"
+                  aria-label="Profile menu"
+                  className="nexora-border-card absolute right-0 mt-2.5 w-64 overflow-hidden rounded-xl py-1.5 shadow-xl"
+                >
+                  {/* Non-clickable user identity block */}
+                  <div className="flex cursor-default select-text items-center gap-3 border-b border-slate-100 px-4 py-3">
+                    <div className="nexora-ring-avatar h-9 w-9 shrink-0 rounded-full p-[1.5px]">
+                      <div className="h-full w-full overflow-hidden rounded-full bg-white">
+                        <img
+                          src={avatarSrc}
+                          alt={`${session.username} avatar`}
+                          className="h-full w-full object-cover"
+                        />
+                      </div>
+                    </div>
+                    <div className="min-w-0">
+                      <p className="truncate font-display text-sm font-semibold text-[#0B0F1A]">
+                        @{session.username}
+                      </p>
+                      <p className="truncate text-xs text-slate-500">
+                        {session.role === "ADMIN"
+                          ? "Administrator"
+                          : session.email || "No email added"}
+                      </p>
+                    </div>
+                  </div>
+
+                  {session.role === "USER" ? (
+                    <>
+                      <div className="py-1">
+                        <Link
+                          to="/for-you?tab=bookmarks"
+                          role="menuitem"
+                          onClick={() => setMenuOpen(false)}
+                          className="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 transition-colors hover:bg-slate-50 hover:text-[#0B0F1A]"
+                        >
+                          <svg className="h-4 w-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1Z" />
+                          </svg>
+                          Saved Stories
+                        </Link>
+                        <Link
+                          to="/history"
+                          role="menuitem"
+                          onClick={() => setMenuOpen(false)}
+                          className="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 transition-colors hover:bg-slate-50 hover:text-[#0B0F1A]"
+                        >
+                          <svg className="h-4 w-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 2m6-2a9 9 0 1 1-3.2-6.9M21 3v5h-5" />
+                          </svg>
+                          Reading History
+                        </Link>
+                      </div>
+
+                      <div className="my-1 border-t border-slate-200" />
+
+                      <div className="py-1">
+                        <Link
+                          to="/settings"
+                          role="menuitem"
+                          onClick={() => setMenuOpen(false)}
+                          className="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 transition-colors hover:bg-slate-50 hover:text-[#0B0F1A]"
+                        >
+                          <svg className="h-4 w-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" />
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+                          </svg>
+                          Settings
+                        </Link>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => void handleSignOut()}
+                          className="flex w-full cursor-pointer items-center gap-2.5 px-4 py-2 text-left text-sm text-rose-600 transition-colors hover:bg-rose-50"
+                        >
+                          <svg className="h-4 w-4 text-rose-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M16 17l5-5-5-5M21 12H9M13 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7" />
+                          </svg>
+                          Sign Out
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="py-1">
+                        <Link
+                          to="/admin"
+                          role="menuitem"
+                          onClick={() => setMenuOpen(false)}
+                          className="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 transition-colors hover:bg-slate-50 hover:text-[#0B0F1A]"
+                        >
+                          Admin Dashboard
+                        </Link>
+                      </div>
+                      <div className="my-1 border-t border-slate-200" />
+                      <div className="py-1">
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => void handleSignOut()}
+                          className="flex w-full cursor-pointer items-center gap-2.5 px-4 py-2 text-left text-sm text-rose-600 transition-colors hover:bg-rose-50"
+                        >
+                          Sign Out
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         ) : (
           <div className="flex shrink-0 items-center gap-2">
             <Link
               to="/login"
-              className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-[#0B0F1A] transition-colors hover:border-slate-300"
+              className="nexora-border-pill rounded-md px-3 py-1.5 text-sm font-medium text-[#0B0F1A]"
             >
               Sign in
             </Link>
             <Link
               to="/register"
-              className="rounded-md bg-[#0B0F1A] px-3.5 py-1.5 text-sm font-medium text-white transition-colors hover:bg-[#1a2238] focus:outline-none focus:ring-2 focus:ring-[#3D5AFE]/40"
+              className="nexora-btn rounded-md px-3.5 py-1.5 text-sm font-medium"
             >
               Get started
             </Link>
@@ -127,9 +268,9 @@ export default function Header({
             type="button"
             aria-pressed={activeCategory === cat}
             onClick={() => onCategoryChange(cat)}
-            className={`cursor-pointer whitespace-nowrap rounded-full px-3 py-1 font-mono text-xs font-medium uppercase tracking-wide transition-colors focus:outline-none focus:ring-2 focus:ring-[#3D5AFE]/40 ${
+            className={`cursor-pointer whitespace-nowrap rounded-full px-3 py-1 font-mono text-xs font-medium uppercase tracking-wide transition-colors focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/35 ${
               activeCategory === cat
-                ? "bg-[#0B0F1A] text-white"
+                ? "nexora-btn"
                 : "text-slate-500 hover:bg-slate-100"
             }`}
           >

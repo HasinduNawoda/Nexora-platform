@@ -10,6 +10,8 @@ import UserLogin from "./pages/UserLogin";
 import UserRegister from "./pages/UserRegister";
 import UserPreferencesPage from "./pages/UserPreferencesPage";
 import ForYouPage from "./pages/ForYouPage";
+import ReadingHistoryPage from "./pages/ReadingHistoryPage";
+import SettingsPage from "./pages/SettingsPage";
 import PrivacyPolicy from "./pages/legal/PrivacyPolicy";
 import TermsOfService from "./pages/legal/TermsOfService";
 import AdminLogin from "./pages/admin/AdminLogin";
@@ -145,6 +147,8 @@ export default function App() {
         <Route path="/register" element={<UserRegister />} />
         <Route path="/for-you" element={<UserProtectedRoute><ForYouPage /></UserProtectedRoute>} />
         <Route path="/preferences" element={<UserProtectedRoute><UserPreferencesPage /></UserProtectedRoute>} />
+        <Route path="/history" element={<UserProtectedRoute><ReadingHistoryPage /></UserProtectedRoute>} />
+        <Route path="/settings" element={<UserProtectedRoute><SettingsPage /></UserProtectedRoute>} />
 
         {/* Admin auth */}
         <Route path="/admin/login" element={<AdminLogin />} />

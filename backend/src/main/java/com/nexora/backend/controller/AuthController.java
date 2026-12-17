@@ -29,6 +29,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 
@@ -136,6 +137,9 @@ public class AuthController {
         ReaderUser user = new ReaderUser();
         user.setUsername(username);
         user.setUsernameNormalized(normalized);
+        if (request.getEmail() != null && !request.getEmail().trim().isEmpty()) {
+            user.setEmail(request.getEmail().trim().toLowerCase(Locale.ROOT));
+        }
         user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
         user.setLastLoginAt(Instant.now());
 
@@ -211,7 +215,7 @@ public class AuthController {
     }
 
     @GetMapping("/me")
-    public ResponseEntity<Map<String, String>> me(Authentication authentication) {
+    public ResponseEntity<Map<String, Object>> me(Authentication authentication) {
         if (authentication == null || authentication.getName() == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Unauthorized"));
         }
@@ -221,9 +225,18 @@ public class AuthController {
                 .map(auth -> auth.substring(5))
                 .findFirst()
                 .orElse(SecurityRoles.USER);
-        return ResponseEntity.ok(Map.of(
-                "username", authentication.getName(),
-                "role", role
-        ));
+
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("username", authentication.getName());
+        body.put("role", role);
+
+        if (SecurityRoles.USER.equals(role)) {
+            readerUserRepository.findByUsernameNormalized(authentication.getName().trim().toLowerCase(Locale.ROOT))
+                    .ifPresent(reader -> {
+                        body.put("email", reader.getEmail());
+                        body.put("avatarUrl", reader.getAvatarUrl());
+                    });
+        }
+        return ResponseEntity.ok(body);
     }
 }

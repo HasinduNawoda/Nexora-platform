@@ -5,10 +5,12 @@ import type {
   InteractionType,
   MediaFormat,
   ReadingDepth,
+  ReadingHistoryPage,
   RecommendationsResponse,
   TechnicalLevel,
   UserArticleState,
   UserPreferences,
+  UserProfile,
 } from "../types";
 import { api } from "./api";
 
@@ -65,4 +67,24 @@ export function postArticleComment(slug: string, body: string): Promise<ArticleC
 
 export function deleteArticleComment(slug: string, commentId: number): Promise<{ commentCount: number }> {
   return api.delete<{ commentCount: number }>(`/articles/${encodeURIComponent(slug)}/comments/${commentId}`);
+}
+
+export function fetchUserProfile(): Promise<UserProfile> {
+  return api.get<UserProfile>("/user/profile");
+}
+
+export function updateUserProfile(payload: { email?: string; removeAvatar?: boolean }): Promise<UserProfile> {
+  return api.put<UserProfile>("/user/profile", payload);
+}
+
+export async function uploadUserAvatar(file: File): Promise<UserProfile> {
+  return api.upload("/user/profile/avatar", file) as unknown as Promise<UserProfile>;
+}
+
+export function resetUserAvatar(): Promise<UserProfile> {
+  return api.delete<UserProfile>("/user/profile/avatar");
+}
+
+export function fetchReadingHistory(page = 0, size = 20): Promise<ReadingHistoryPage> {
+  return api.get<ReadingHistoryPage>(`/user/history?page=${page}&size=${size}`);
 }

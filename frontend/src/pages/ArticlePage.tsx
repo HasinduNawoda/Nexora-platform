@@ -411,10 +411,10 @@ export default function ArticlePage() {
                 onClick={() => void handleToggleBookmark()}
                 disabled={actionBusy}
                 aria-pressed={bookmarked}
-                className={`cursor-pointer rounded-full border px-3 py-1 font-mono text-[11px] font-medium transition ${
+                className={`cursor-pointer rounded-full px-3 py-1 font-mono text-[11px] font-medium transition ${
                   bookmarked
-                    ? "border-[#3D5AFE]/40 bg-[#3D5AFE]/10 text-[#3D5AFE]"
-                    : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                    ? "nexora-btn"
+                    : "nexora-border-pill text-slate-600"
                 }`}
               >
                 {bookmarked ? "★ Saved" : "☆ Save"}
@@ -453,7 +453,7 @@ export default function ArticlePage() {
                 value={commentInput}
                 onChange={(e) => setCommentInput(e.target.value)}
                 placeholder="Share a thoughtful perspective on this article..."
-                className="w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
+                className="nexora-input w-full rounded-lg bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400"
               />
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
                 <span className="font-mono text-[11px] text-slate-400">
@@ -462,7 +462,7 @@ export default function ArticlePage() {
                 <button
                   type="submit"
                   disabled={commentSubmitting || commentInput.trim().length === 0}
-                  className="rounded-lg bg-slate-900 px-4 py-1.5 font-mono text-xs font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="nexora-btn cursor-pointer rounded-lg px-4 py-1.5 font-mono text-xs font-medium disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {commentSubmitting ? "Posting..." : "Post comment"}
                 </button>
@@ -475,7 +475,7 @@ export default function ArticlePage() {
               </p>
               <Link
                 to="/login"
-                className="rounded-lg bg-slate-900 px-3.5 py-1.5 font-mono text-xs font-medium text-white transition hover:bg-slate-800"
+                className="nexora-btn rounded-lg px-3.5 py-1.5 font-mono text-xs font-medium"
               >
                 Sign in
               </Link>

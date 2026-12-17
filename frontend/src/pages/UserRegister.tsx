@@ -20,6 +20,7 @@ function extractError(err: unknown): string {
 export default function UserRegister() {
   const navigate = useNavigate();
   const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [website, setWebsite] = useState("");
@@ -46,7 +47,7 @@ export default function UserRegister() {
 
     setLoading(true);
     try {
-      await registerReader(trimmedUser, password, website);
+      await registerReader(trimmedUser, password, website, email);
       navigate("/preferences?onboarding=1", { replace: true });
     } catch (err) {
       setError(extractError(err));
@@ -103,11 +104,30 @@ export default function UserRegister() {
                 onChange={(e) => setUsername(e.target.value)}
                 required
                 placeholder="e.g. alex_dev"
-                className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-[#0B0F1A] outline-none transition focus:border-[#3D5AFE] focus:ring-2 focus:ring-[#3D5AFE]/20"
+                className="nexora-input w-full rounded-md px-3 py-2 text-sm text-[#0B0F1A]"
               />
               <p className="mt-1 font-mono text-[11px] text-slate-400">
                 3–32 chars: letters, numbers, dot, underscore, hyphen
               </p>
+            </div>
+
+            <div>
+              <label
+                htmlFor="reg-email"
+                className="mb-1.5 block font-mono text-xs font-medium uppercase tracking-wide text-slate-600"
+              >
+                Email <span className="font-normal text-slate-400">(optional)</span>
+              </label>
+              <input
+                id="reg-email"
+                type="email"
+                autoComplete="email"
+                maxLength={120}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+                className="nexora-input w-full rounded-md px-3 py-2 text-sm text-[#0B0F1A]"
+              />
             </div>
 
             <div>
@@ -126,7 +146,7 @@ export default function UserRegister() {
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 placeholder="At least 8 characters"
-                className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-[#0B0F1A] outline-none transition focus:border-[#3D5AFE] focus:ring-2 focus:ring-[#3D5AFE]/20"
+                className="nexora-input w-full rounded-md px-3 py-2 text-sm text-[#0B0F1A]"
               />
             </div>
 
@@ -146,7 +166,7 @@ export default function UserRegister() {
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 required
                 placeholder="Repeat password"
-                className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-[#0B0F1A] outline-none transition focus:border-[#3D5AFE] focus:ring-2 focus:ring-[#3D5AFE]/20"
+                className="nexora-input w-full rounded-md px-3 py-2 text-sm text-[#0B0F1A]"
               />
             </div>
 
@@ -159,7 +179,7 @@ export default function UserRegister() {
             <button
               type="submit"
               disabled={loading}
-              className="flex w-full cursor-pointer items-center justify-center rounded-md bg-[#3D5AFE] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#2f49e0] disabled:cursor-not-allowed disabled:opacity-60"
+              className="nexora-btn flex w-full cursor-pointer items-center justify-center rounded-md px-4 py-2.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60"
             >
               {loading ? "Creating account…" : "Create account"}
             </button>
@@ -167,7 +187,7 @@ export default function UserRegister() {
 
           <div className="mt-6 border-t border-slate-100 pt-4 text-center text-sm text-slate-500">
             Already have an account?{" "}
-            <Link to="/login" className="font-medium text-[#3D5AFE] hover:underline">
+            <Link to="/login" className="nexora-text-gradient font-semibold hover:underline">
               Sign in
             </Link>
           </div>

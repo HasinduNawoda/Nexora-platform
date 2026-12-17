@@ -91,7 +91,7 @@ export default function UserLogin() {
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 required
-                className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-[#0B0F1A] outline-none transition focus:border-[#3D5AFE] focus:ring-2 focus:ring-[#3D5AFE]/20"
+                className="nexora-input w-full rounded-md px-3 py-2 text-sm text-[#0B0F1A]"
               />
             </div>
 
@@ -112,7 +112,7 @@ export default function UserLogin() {
                   onChange={(e) => setPassword(e.target.value)}
                   required
                   placeholder="••••••••"
-                  className="w-full rounded-md border border-slate-300 px-3 py-2 pr-10 text-sm text-[#0B0F1A] outline-none transition focus:border-[#3D5AFE] focus:ring-2 focus:ring-[#3D5AFE]/20"
+                  className="nexora-input w-full rounded-md px-3 py-2 pr-10 text-sm text-[#0B0F1A]"
                 />
                 <button
                   type="button"
@@ -135,7 +135,7 @@ export default function UserLogin() {
             <button
               type="submit"
               disabled={loading}
-              className="flex w-full cursor-pointer items-center justify-center rounded-md bg-[#0B0F1A] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1a2238] disabled:cursor-not-allowed disabled:opacity-60"
+              className="nexora-btn flex w-full cursor-pointer items-center justify-center rounded-md px-4 py-2.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60"
             >
               {loading ? "Signing in…" : "Sign in"}
             </button>
@@ -143,7 +143,7 @@ export default function UserLogin() {
 
           <div className="mt-6 border-t border-slate-100 pt-4 text-center text-sm text-slate-500">
             New to Nexora?{" "}
-            <Link to="/register" className="font-medium text-[#3D5AFE] hover:underline">
+            <Link to="/register" className="nexora-text-gradient font-semibold hover:underline">
               Create an account
             </Link>
           </div>

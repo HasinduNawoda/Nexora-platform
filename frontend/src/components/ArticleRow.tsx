@@ -31,7 +31,7 @@ export default function ArticleRow({ article, isHovered, onHover, eyebrow }: Art
         <span
           aria-hidden="true"
           className={`absolute left-0 top-0 h-full w-[3px] transition-all duration-300 ${
-            isHovered ? "bg-[#3D5AFE]" : "bg-transparent"
+            isHovered ? "nexora-pulse-bar" : "bg-transparent"
           }`}
         />
         <span

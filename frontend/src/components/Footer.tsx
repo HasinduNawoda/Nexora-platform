@@ -70,7 +70,7 @@ export default function Footer() {
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={label}
-                  className="flex h-9 w-9 items-center justify-center rounded-full bg-white/5 text-slate-300 transition-colors hover:bg-[#3D5AFE] hover:text-white"
+                  className="flex h-9 w-9 items-center justify-center rounded-full bg-white/5 text-slate-300 transition-all hover:bg-gradient-to-br hover:from-[#00A8FF] hover:via-[#3D5AFE] hover:to-[#7C3AED] hover:text-white"
                 >
                   <Icon />
                 </a>

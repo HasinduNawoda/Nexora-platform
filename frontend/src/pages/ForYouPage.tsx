@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
 import Tag from "../components/Tag";
@@ -48,12 +48,18 @@ function isSafeImage(raw?: string | null): boolean {
 
 export default function ForYouPage() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { session } = useAuthSession();
   const { articles } = useArticles();
   const publishedArticles = articles.filter((a) => a.status === "PUBLISHED");
 
   const [query, setQuery] = useState("");
-  const [activeTab, setActiveTab] = useState<"recommended" | "bookmarks">("recommended");
+  const tabParam = searchParams.get("tab") === "bookmarks" ? "bookmarks" : "recommended";
+  const [activeTab, setActiveTab] = useState<"recommended" | "bookmarks">(tabParam);
+
+  useEffect(() => {
+    setActiveTab(tabParam);
+  }, [tabParam]);
   const [prefs, setPrefs] = useState<UserPreferences | null>(null);
   const [recommendations, setRecommendations] = useState<RecommendedArticle[]>([]);
   const [modelVersion, setModelVersion] = useState<string>("hybrid-mmr-v1");
@@ -191,7 +197,7 @@ export default function ForYouPage() {
         {/* Page Header */}
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-6">
           <div>
-            <p className="font-mono text-xs uppercase tracking-widest text-[#3D5AFE]">
+            <p className="nexora-text-gradient font-mono text-xs font-semibold uppercase tracking-widest">
               Personalized Hub · @{session?.username}
             </p>
             <h1 className="mt-1 font-display text-3xl font-bold text-[#0B0F1A]">For You</h1>
@@ -205,13 +211,13 @@ export default function ForYouPage() {
               type="button"
               onClick={() => void loadFeed(true)}
               disabled={refreshing || loading}
-              className="cursor-pointer rounded-md border border-slate-200 bg-white px-3.5 py-2 font-mono text-xs font-medium text-slate-700 shadow-sm transition hover:border-[#3D5AFE] disabled:opacity-50"
+              className="nexora-border-pill cursor-pointer rounded-md px-3.5 py-2 font-mono text-xs font-medium text-slate-700 shadow-sm disabled:opacity-50"
             >
               {refreshing ? "Refreshing…" : "Refresh feed"}
             </button>
             <Link
               to="/preferences"
-              className="rounded-md bg-[#0B0F1A] px-4 py-2 font-mono text-xs font-medium text-white shadow-sm transition hover:bg-[#1a2238]"
+              className="nexora-btn rounded-md px-4 py-2 font-mono text-xs font-medium"
             >
               Edit preferences
             </Link>
@@ -230,7 +236,7 @@ export default function ForYouPage() {
           <div className="space-y-6">
             {/* Onboarding CTA if not completed */}
             {prefs && !prefs.onboardingCompleted && (
-              <div className="flex flex-col justify-between gap-4 rounded-xl border border-[#3D5AFE]/30 bg-[#3D5AFE]/5 p-5 sm:flex-row sm:items-center">
+              <div className="nexora-border-card-tinted flex flex-col justify-between gap-4 rounded-xl p-5 sm:flex-row sm:items-center">
                 <div>
                   <h2 className="font-display text-base font-bold text-[#0B0F1A]">
                     Complete your 30-second personalization setup
@@ -241,7 +247,7 @@ export default function ForYouPage() {
                 </div>
                 <Link
                   to="/preferences?onboarding=1"
-                  className="shrink-0 rounded-md bg-[#3D5AFE] px-4 py-2 text-sm font-semibold text-white hover:bg-[#2f49e0]"
+                  className="nexora-btn shrink-0 rounded-md px-4 py-2 text-sm font-semibold"
                 >
                   Choose preferences
                 </Link>
@@ -291,10 +297,13 @@ export default function ForYouPage() {
               <div className="flex gap-6">
                 <button
                   type="button"
-                  onClick={() => setActiveTab("recommended")}
+                  onClick={() => {
+                    setActiveTab("recommended");
+                    setSearchParams({});
+                  }}
                   className={`cursor-pointer border-b-2 pb-3 font-mono text-xs font-semibold uppercase tracking-wider transition ${
                     activeTab === "recommended"
-                      ? "border-[#3D5AFE] text-[#0B0F1A]"
+                      ? "nexora-tab-active text-[#0B0F1A]"
                       : "border-transparent text-slate-400 hover:text-slate-700"
                   }`}
                 >
@@ -302,10 +311,13 @@ export default function ForYouPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveTab("bookmarks")}
+                  onClick={() => {
+                    setActiveTab("bookmarks");
+                    setSearchParams({ tab: "bookmarks" });
+                  }}
                   className={`cursor-pointer border-b-2 pb-3 font-mono text-xs font-semibold uppercase tracking-wider transition ${
                     activeTab === "bookmarks"
-                      ? "border-[#3D5AFE] text-[#0B0F1A]"
+                      ? "nexora-tab-active text-[#0B0F1A]"
                       : "border-transparent text-slate-400 hover:text-slate-700"
                   }`}
                 >
@@ -356,7 +368,7 @@ export default function ForYouPage() {
                         <span
                           aria-hidden="true"
                           className={`absolute left-0 top-0 h-full w-[3px] transition-all duration-300 ${
-                            isHovered ? "bg-[#3D5AFE]" : "bg-transparent"
+                            isHovered ? "nexora-pulse-bar" : "bg-transparent"
                           }`}
                         />
 
@@ -379,7 +391,7 @@ export default function ForYouPage() {
                             {displayCategories(item.categories).slice(0, 3).map((cat) => (
                               <Tag key={cat} category={cat} />
                             ))}
-                            <span className="rounded-full bg-[#3D5AFE]/10 px-2 py-0.5 font-mono text-[10px] font-medium text-[#3D5AFE]">
+                            <span className="nexora-border-card-tinted rounded-full px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#0B0F1A]">
                               {Math.round(Math.min(1, Math.max(0, item.score)) * 100)}% match
                             </span>
                             {item.date && (
@@ -427,10 +439,10 @@ export default function ForYouPage() {
                               <button
                                 type="button"
                                 onClick={() => void handleToggleSave(item)}
-                                className={`cursor-pointer rounded-full border px-3 py-1 font-mono text-[11px] font-medium transition ${
+                                className={`cursor-pointer rounded-full px-3 py-1 font-mono text-[11px] font-medium transition ${
                                   isSaved
-                                    ? "border-[#3D5AFE]/40 bg-[#3D5AFE]/10 text-[#3D5AFE]"
-                                    : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                                    ? "nexora-btn"
+                                    : "nexora-border-pill text-slate-700"
                                 }`}
                               >
                                 {isSaved ? "★ Saved" : "☆ Save"}

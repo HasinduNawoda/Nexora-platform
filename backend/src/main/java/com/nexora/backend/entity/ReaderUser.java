@@ -23,6 +23,12 @@ public class ReaderUser {
     @Column(nullable = false, unique = true, length = 50)
     private String usernameNormalized;
 
+    @Column(length = 120)
+    private String email;
+
+    @Column(columnDefinition = "TEXT")
+    private String avatarUrl;
+
     @JsonIgnore
     @Column(nullable = false)
     private String passwordHash;
@@ -47,6 +53,12 @@ public class ReaderUser {
 
     public String getUsernameNormalized() { return usernameNormalized; }
     public void setUsernameNormalized(String usernameNormalized) { this.usernameNormalized = usernameNormalized; }
+
+    public String getEmail() { return email; }
+    public void setEmail(String email) { this.email = email; }
+
+    public String getAvatarUrl() { return avatarUrl; }
+    public void setAvatarUrl(String avatarUrl) { this.avatarUrl = avatarUrl; }
 
     public String getPasswordHash() { return passwordHash; }
     public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
