@@ -7,16 +7,16 @@
 export const SITE = {
   name: "Nexora",
   tagline: "AI & Technology, dispatched daily",
-  contactEmail: "hasindunawoda78@gmail.com",
+  contactEmail: "hasindu.nexora@gmail.com",
   /** International format, no "+" or leading 0 — used to build the wa.me link. */
   whatsappNumber: "94782703813",
 };
 
 export const SOCIAL_LINKS = {
-  facebook: "",
-  instagram: "",
-  tiktok: "",
-  youtube: "",
+  facebook: "https://web.facebook.com/profile.php?id=61597518669777",
+  instagram: "https://www.instagram.com/nexora.hasindu/",
+  tiktok: "https://www.tiktok.com/@nexora.hasindu",
+  youtube: "https://www.youtube.com/@nexora.hasindu",
 };
 
 export const CONTACT_LINKS = {
