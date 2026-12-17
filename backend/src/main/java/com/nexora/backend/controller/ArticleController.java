@@ -143,6 +143,7 @@ public class ArticleController {
     public Article createArticle(@Valid @RequestBody Article article) {
         article.setId(null);
         article.setViews(0L);
+        article.setCommentCount(0L);
         article.setCategories(resolveCategories(article.getCategories()));
         Article saved = articleRepository.save(article);
         if (articleIndexingService != null) {

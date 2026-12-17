@@ -11,6 +11,7 @@ public record BookmarkedArticleResponse(
         String date,
         String readTime,
         Long views,
+        Long commentCount,
         String imagePath,
         List<String> categories,
         String bookmarkedAt

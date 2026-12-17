@@ -11,6 +11,7 @@ public record RecommendedArticleResponse(
         String date,
         String readTime,
         Long views,
+        Long commentCount,
         String imagePath,
         List<String> categories,
         double score,

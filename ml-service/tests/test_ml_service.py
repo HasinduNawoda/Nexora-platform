@@ -69,7 +69,13 @@ def test_embed_and_recommend_prioritizes_matching_characteristics_and_diversity(
                     "event_type": "READ_COMPLETE",
                     "embedding": ai_emb,
                     "created_at": datetime.now(timezone.utc).isoformat(),
-                }
+                },
+                {
+                    "article_id": 2,
+                    "event_type": "COMMENT",
+                    "embedding": ai_emb,
+                    "created_at": datetime.now(timezone.utc).isoformat(),
+                },
             ],
             "candidates": [
                 {

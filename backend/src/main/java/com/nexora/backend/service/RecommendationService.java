@@ -218,7 +218,7 @@ public class RecommendationService {
         for (MlServiceClient.InteractionSignalPayload sig : signals) {
             if (sig.embedding() == null || sig.embedding().length != 384) continue;
             float w = switch (sig.eventType()) {
-                case "READ_COMPLETE" -> 3.0f;
+                case "READ_COMPLETE", "COMMENT" -> 3.0f;
                 case "BOOKMARK", "ASK_EMA" -> 2.5f;
                 case "LIKE" -> 2.0f;
                 case "CLICK" -> 1.0f;
@@ -315,6 +315,7 @@ public class RecommendationService {
                 a.getDate() != null ? a.getDate().toString() : null,
                 a.getReadTime(),
                 a.getViews() != null ? a.getViews() : 0L,
+                a.getCommentCount(),
                 a.getImagePath(),
                 extractCategoryNames(a),
                 score,

@@ -9,5 +9,6 @@ public enum InteractionType {
     LIKE,
     UNLIKE,
     DISMISS,
-    ASK_EMA
+    ASK_EMA,
+    COMMENT
 }

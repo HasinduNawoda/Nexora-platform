@@ -71,6 +71,7 @@ export interface Article {
   date: string;
   readTime: string;
   views: string;
+  commentCount?: number;
   featured?: boolean;
   status?: ArticleStatus;
   imagePath?: string;
@@ -162,7 +163,8 @@ export type InteractionType =
   | "LIKE"
   | "UNLIKE"
   | "DISMISS"
-  | "ASK_EMA";
+  | "ASK_EMA"
+  | "COMMENT";
 
 export interface UserArticleState {
   articleId: number;
@@ -181,6 +183,7 @@ export interface BookmarkedArticle {
   date?: string;
   readTime?: string;
   views: number;
+  commentCount?: number;
   imagePath?: string | null;
   categories: string[];
   bookmarkedAt?: string | null;
@@ -203,6 +206,7 @@ export interface RecommendedArticle {
   date?: string | null;
   readTime?: string | null;
   views: number;
+  commentCount?: number;
   imagePath?: string | null;
   categories: string[];
   score: number;
@@ -217,4 +221,21 @@ export interface RecommendationsResponse {
   modelVersion: string;
   fallbackUsed: boolean;
   onboardingCompleted: boolean;
+}
+
+
+export interface ArticleComment {
+  id: number;
+  authorUsername: string;
+  authorRole: UserRole | string;
+  body: string;
+  createdAt: string;
+  canDelete: boolean;
+}
+
+export interface CommentsPage {
+  items: ArticleComment[];
+  page: number;
+  totalPages: number;
+  totalElements: number;
 }

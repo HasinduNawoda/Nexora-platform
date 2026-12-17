@@ -417,6 +417,10 @@ export default function ForYouPage() {
                               <span>{formatLabel(item.technicalLevel)}</span>
                               <span aria-hidden="true">·</span>
                               <span>{formatViews(item.views)} views</span>
+                              <span aria-hidden="true">·</span>
+                              <span>
+                                {item.commentCount ?? 0} {(item.commentCount ?? 0) === 1 ? "comment" : "comments"}
+                              </span>
                             </div>
 
                             <div className="flex items-center gap-2">

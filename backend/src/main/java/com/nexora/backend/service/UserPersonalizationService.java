@@ -224,7 +224,7 @@ public class UserPersonalizationService {
             case UNLIKE -> state.setLiked(false);
             case DISMISS -> state.setDismissed(true);
             case READ_COMPLETE -> state.setCompleted(true);
-            case CLICK, IMPRESSION, ASK_EMA -> {
+            case CLICK, IMPRESSION, ASK_EMA, COMMENT -> {
                 // Append-only telemetry; state row touched only if already created or first view.
             }
         }
@@ -269,6 +269,7 @@ public class UserPersonalizationService {
                 a.getDate() != null ? a.getDate().toString() : null,
                 a.getReadTime(),
                 a.getViews() != null ? a.getViews() : 0L,
+                a.getCommentCount(),
                 a.getImagePath(),
                 categoryNames,
                 state.getUpdatedAt() != null ? state.getUpdatedAt().toString() : null

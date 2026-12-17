@@ -14,6 +14,7 @@ from .embeddings import EMBEDDING_DIM, EmbeddingBackend
 
 EVENT_WEIGHTS: dict[str, float] = {
     "READ_COMPLETE": 3.0,
+    "COMMENT": 3.0,
     "BOOKMARK": 2.5,
     "ASK_EMA": 2.5,
     "LIKE": 2.0,

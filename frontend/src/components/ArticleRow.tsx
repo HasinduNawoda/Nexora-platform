@@ -78,6 +78,10 @@ export default function ArticleRow({ article, isHovered, onHover, eyebrow }: Art
             <span>{article.readTime} read</span>
             <span aria-hidden="true">·</span>
             <span>{article.views} views</span>
+            <span aria-hidden="true">·</span>
+            <span>
+              {article.commentCount ?? 0} {(article.commentCount ?? 0) === 1 ? "comment" : "comments"}
+            </span>
           </div>
         </div>
 

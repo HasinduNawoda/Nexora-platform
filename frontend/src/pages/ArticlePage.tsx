@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import type { Article, CategoryFilter } from "../types";
-import { getArticleBySlug, useArticles } from "../lib/store";
+import type { Article, ArticleComment, CategoryFilter } from "../types";
+import { fetchArticles, getArticleBySlug, useArticles } from "../lib/store";
 import { CATEGORY_GRADIENT, primaryCategory, displayCategories } from "../lib/categoryStyles";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
@@ -10,7 +10,13 @@ import ArticleBody from "../components/ArticleBody";
 import loadingGif from "../assets/loading.gif";
 import { useEma } from "../lib/useEma";
 import { useAuthSession } from "../lib/auth";
-import { fetchUserArticleState, recordUserEvent } from "../lib/userApi";
+import {
+  deleteArticleComment,
+  fetchArticleComments,
+  fetchUserArticleState,
+  postArticleComment,
+  recordUserEvent,
+} from "../lib/userApi";
 import HighlightAskPill from "../components/chat/HighlightAskPill";
 
 export default function ArticlePage() {
@@ -54,6 +60,16 @@ export default function ArticlePage() {
   const [bookmarked, setBookmarked] = useState(false);
   const [liked, setLiked] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
+
+  const [comments, setComments] = useState<ArticleComment[]>([]);
+  const [commentPage, setCommentPage] = useState(0);
+  const [commentTotalPages, setCommentTotalPages] = useState(0);
+  const [commentTotal, setCommentTotal] = useState<number | null>(null);
+  const [commentsLoading, setCommentsLoading] = useState(false);
+  const [commentInput, setCommentInput] = useState("");
+  const [commentSubmitting, setCommentSubmitting] = useState(false);
+  const [commentError, setCommentError] = useState<string | null>(null);
+  const [deletingCommentId, setDeletingCommentId] = useState<number | null>(null);
 
   useEffect(() => {
     if (article?.slug && article.status !== "DRAFT") {
@@ -134,6 +150,102 @@ export default function ArticlePage() {
       window.removeEventListener("scroll", updateScroll);
     };
   }, [article, session?.role]);
+
+  const activeSlug = article?.slug ?? slug;
+
+  useEffect(() => {
+    if (!activeSlug) return;
+    let cancelled = false;
+    setCommentTotal(null);
+    setCommentsLoading(true);
+    setCommentError(null);
+
+    fetchArticleComments(activeSlug, 0, 10)
+      .then((res) => {
+        if (cancelled) return;
+        setComments(res.items);
+        setCommentPage(res.page);
+        setCommentTotalPages(res.totalPages);
+        setCommentTotal(res.totalElements);
+      })
+      .catch(() => {
+        if (!cancelled) setCommentError("Could not load comments.");
+      })
+      .finally(() => {
+        if (!cancelled) setCommentsLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSlug]);
+
+  const loadCommentsPage = async (targetPage: number) => {
+    if (!activeSlug || commentsLoading) return;
+    setCommentsLoading(true);
+    setCommentError(null);
+    try {
+      const res = await fetchArticleComments(activeSlug, targetPage, 10);
+      setComments(res.items);
+      setCommentPage(res.page);
+      setCommentTotalPages(res.totalPages);
+      setCommentTotal(res.totalElements);
+    } catch {
+      setCommentError("Could not load comments.");
+    } finally {
+      setCommentsLoading(false);
+    }
+  };
+
+  const handlePostComment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeSlug || !session || commentSubmitting) return;
+    const trimmed = commentInput.trim();
+    if (!trimmed) {
+      setCommentError("Comment cannot be empty.");
+      return;
+    }
+    if (trimmed.length > 1000) {
+      setCommentError("Comment must be 1000 characters or fewer.");
+      return;
+    }
+    setCommentSubmitting(true);
+    setCommentError(null);
+    try {
+      await postArticleComment(activeSlug, trimmed);
+      setCommentInput("");
+      const res = await fetchArticleComments(activeSlug, 0, 10);
+      setComments(res.items);
+      setCommentPage(res.page);
+      setCommentTotalPages(res.totalPages);
+      setCommentTotal(res.totalElements);
+      void fetchArticles();
+    } catch (err) {
+      setCommentError(err instanceof Error ? err.message : "Failed to post comment.");
+    } finally {
+      setCommentSubmitting(false);
+    }
+  };
+
+  const handleDeleteComment = async (commentId: number) => {
+    if (!activeSlug || !session || deletingCommentId !== null) return;
+    setDeletingCommentId(commentId);
+    setCommentError(null);
+    try {
+      await deleteArticleComment(activeSlug, commentId);
+      const nextPage = comments.length === 1 && commentPage > 0 ? commentPage - 1 : commentPage;
+      const res = await fetchArticleComments(activeSlug, nextPage, 10);
+      setComments(res.items);
+      setCommentPage(res.page);
+      setCommentTotalPages(res.totalPages);
+      setCommentTotal(res.totalElements);
+      void fetchArticles();
+    } catch (err) {
+      setCommentError(err instanceof Error ? err.message : "Failed to delete comment.");
+    } finally {
+      setDeletingCommentId(null);
+    }
+  };
 
   const handleToggleBookmark = async () => {
     if (!article || session?.role !== "USER" || actionBusy) return;
@@ -272,6 +384,11 @@ export default function ArticlePage() {
           <span>{article.readTime} read</span>
           <span aria-hidden="true">·</span>
           <span>{article.views} views</span>
+          <span aria-hidden="true">·</span>
+          <a href="#comments" className="transition-colors hover:text-slate-700">
+            {commentTotal ?? article.commentCount ?? 0}{" "}
+            {(commentTotal ?? article.commentCount ?? 0) === 1 ? "comment" : "comments"}
+          </a>
           </div>
 
           {session?.role === "USER" && (
@@ -308,6 +425,149 @@ export default function ArticlePage() {
 
         <ArticleBody blocks={article.content} />
         </article>
+
+        <section
+          id="comments"
+          aria-labelledby="comments-heading"
+          className="mt-14 border-t border-slate-200 pt-10"
+        >
+          <div className="mb-6 flex items-baseline justify-between gap-4">
+            <h2 id="comments-heading" className="font-serif text-2xl font-bold text-slate-900">
+              Discussion
+            </h2>
+            <span className="font-mono text-xs text-slate-500">
+              {commentTotal ?? article.commentCount ?? 0}{" "}
+              {(commentTotal ?? article.commentCount ?? 0) === 1 ? "comment" : "comments"}
+            </span>
+          </div>
+
+          {session ? (
+            <form onSubmit={handlePostComment} className="mb-8 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+              <label htmlFor="comment-body" className="mb-2 block font-mono text-xs text-slate-600">
+                Commenting as <span className="font-semibold text-slate-900">@{session.username}</span>
+              </label>
+              <textarea
+                id="comment-body"
+                rows={3}
+                maxLength={1000}
+                value={commentInput}
+                onChange={(e) => setCommentInput(e.target.value)}
+                placeholder="Share a thoughtful perspective on this article..."
+                className="w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
+              />
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                <span className="font-mono text-[11px] text-slate-400">
+                  {commentInput.trim().length}/1000
+                </span>
+                <button
+                  type="submit"
+                  disabled={commentSubmitting || commentInput.trim().length === 0}
+                  className="rounded-lg bg-slate-900 px-4 py-1.5 font-mono text-xs font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {commentSubmitting ? "Posting..." : "Post comment"}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <div className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3.5">
+              <p className="text-sm text-slate-600">
+                Sign in to join the conversation and improve your personalized feed.
+              </p>
+              <Link
+                to="/login"
+                className="rounded-lg bg-slate-900 px-3.5 py-1.5 font-mono text-xs font-medium text-white transition hover:bg-slate-800"
+              >
+                Sign in
+              </Link>
+            </div>
+          )}
+
+          {commentError && (
+            <p className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs text-rose-700">
+              {commentError}
+            </p>
+          )}
+
+          {commentsLoading ? (
+            <p className="py-6 font-mono text-xs text-slate-400">Loading comments...</p>
+          ) : comments.length === 0 ? (
+            <p className="py-6 text-sm text-slate-500">
+              No comments yet. Be the first to share your thoughts.
+            </p>
+          ) : (
+            <ul className="space-y-4">
+              {comments.map((c) => {
+                const canDelete =
+                  session?.role === "ADMIN" ||
+                  (session?.username && session.username.toLowerCase() === c.authorUsername.toLowerCase());
+                return (
+                  <li
+                    key={c.id}
+                    className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-2xs"
+                  >
+                    <div className="mb-2 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2 font-mono text-xs">
+                        <span className="font-semibold text-slate-900">@{c.authorUsername}</span>
+                        {c.authorRole === "ADMIN" && (
+                          <span className="rounded bg-slate-900 px-1.5 py-0.5 text-[10px] font-medium text-white">
+                            ADMIN
+                          </span>
+                        )}
+                        <span className="text-slate-300" aria-hidden="true">
+                          ·
+                        </span>
+                        <time dateTime={c.createdAt} className="text-slate-400">
+                          {new Date(c.createdAt).toLocaleDateString(undefined, {
+                            year: "numeric",
+                            month: "short",
+                            day: "numeric",
+                          })}
+                        </time>
+                      </div>
+                      {canDelete && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteComment(c.id)}
+                          disabled={deletingCommentId === c.id}
+                          className="font-mono text-[11px] text-slate-400 transition hover:text-rose-600 disabled:opacity-50"
+                        >
+                          {deletingCommentId === c.id ? "Deleting..." : "Delete"}
+                        </button>
+                      )}
+                    </div>
+                    <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-700">
+                      {c.body}
+                    </p>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
+          {commentTotalPages > 1 && (
+            <div className="mt-6 flex items-center justify-between border-t border-slate-100 pt-4 font-mono text-xs text-slate-500">
+              <button
+                type="button"
+                disabled={commentPage <= 0 || commentsLoading}
+                onClick={() => loadCommentsPage(commentPage - 1)}
+                className="rounded border border-slate-200 px-3 py-1 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Previous
+              </button>
+              <span>
+                Page {commentPage + 1} of {commentTotalPages}
+              </span>
+              <button
+                type="button"
+                disabled={commentPage + 1 >= commentTotalPages || commentsLoading}
+                onClick={() => loadCommentsPage(commentPage + 1)}
+                className="rounded border border-slate-200 px-3 py-1 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Next
+              </button>
+            </div>
+          )}
+        </section>
         <HighlightAskPill containerRef={articleContentRef} />
       </main>
 

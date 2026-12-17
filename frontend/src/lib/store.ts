@@ -23,6 +23,7 @@ interface BackendArticle {
   date: string;
   readTime: string;
   views: number;
+  commentCount?: number | null;
   featured: boolean;
   status: "DRAFT" | "PUBLISHED";
   imagePath: string | null;
@@ -71,6 +72,7 @@ function toFrontend(b: BackendArticle): Article {
     date: formatDate(b.date),
     readTime: b.readTime?.trim() || computeReadTime(content),
     views: formatViews(b.views),
+    commentCount: b.commentCount ?? 0,
     featured: b.featured,
     status: b.status,
     imagePath: b.imagePath ?? undefined,

@@ -91,6 +91,9 @@ public class SecurityConfig {
                                 "/actuator/env",
                                 "/actuator/heapdump"
                         ).permitAll()
+                        // Readers & admins can post or delete comments (ownership checked in CommentService)
+                        .requestMatchers(HttpMethod.POST, "/api/articles/*/comments").hasAnyRole("USER", "ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/articles/*/comments/*").hasAnyRole("USER", "ADMIN")
                         // Strict RBAC separation: readers (ROLE_USER) can never access CMS/admin routes
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/articles/**").hasRole("ADMIN")

@@ -1,5 +1,7 @@
 import type {
+  ArticleComment,
   BookmarksPage,
+  CommentsPage,
   InteractionType,
   MediaFormat,
   ReadingDepth,
@@ -51,4 +53,16 @@ export function fetchBookmarks(page = 0, size = 20): Promise<BookmarksPage> {
 
 export function fetchRecommendations(limit = 12): Promise<RecommendationsResponse> {
   return api.get<RecommendationsResponse>(`/recommendations?limit=${limit}`);
+}
+
+export function fetchArticleComments(slug: string, page = 0, size = 20): Promise<CommentsPage> {
+  return api.get<CommentsPage>(`/articles/${encodeURIComponent(slug)}/comments?page=${page}&size=${size}`);
+}
+
+export function postArticleComment(slug: string, body: string): Promise<ArticleComment> {
+  return api.post<ArticleComment>(`/articles/${encodeURIComponent(slug)}/comments`, { body });
+}
+
+export function deleteArticleComment(slug: string, commentId: number): Promise<{ commentCount: number }> {
+  return api.delete<{ commentCount: number }>(`/articles/${encodeURIComponent(slug)}/comments/${commentId}`);
 }

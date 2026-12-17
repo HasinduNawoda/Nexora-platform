@@ -36,6 +36,8 @@ public class Article {
 
     private Long views = 0L;
 
+    private Long commentCount = 0L;
+
     private boolean featured = false;
 
     @Enumerated(EnumType.STRING)
@@ -73,6 +75,8 @@ public class Article {
     public void setReadTime(String readTime) { this.readTime = readTime; }
     public Long getViews() { return views; }
     public void setViews(Long views) { this.views = views; }
+    public Long getCommentCount() { return commentCount != null ? commentCount : 0L; }
+    public void setCommentCount(Long commentCount) { this.commentCount = commentCount; }
     public boolean isFeatured() { return featured; }
     public void setFeatured(boolean featured) { this.featured = featured; }
     public ArticleStatus getStatus() { return status; }
