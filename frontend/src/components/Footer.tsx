@@ -7,7 +7,7 @@ import Logo from "./Logo";
 // instantly recognizable without reproducing anyone's trademarked logo art.
 function FacebookIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="currentColor" className="h-6 w-6" aria-hidden="true">
       <path d="M14 13.5h2.5l1-4H14v-2c0-1.03 0-2 2-2h1.5V2.14C17.17 2.1 15.95 2 14.66 2 11.97 2 10 3.66 10 6.7v2.8H7v4h3V22h4v-8.5z" />
     </svg>
   );
@@ -15,7 +15,7 @@ function FacebookIcon() {
 
 function InstagramIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className="h-5 w-5" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className="h-6 w-6" aria-hidden="true">
       <rect x="3" y="3" width="18" height="18" rx="5" />
       <circle cx="12" cy="12" r="4" />
       <circle cx="17.2" cy="6.8" r="1" fill="currentColor" stroke="none" />
@@ -25,7 +25,7 @@ function InstagramIcon() {
 
 function TikTokIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="currentColor" className="h-6 w-6" aria-hidden="true">
       <path d="M16.6 2h-3.2v13.6a2.9 2.9 0 11-2.9-2.9c.27 0 .53.03.78.09V9.5a6.1 6.1 0 00-.78-.05A6.1 6.1 0 1016.6 15.5V8.3a8.3 8.3 0 004.9 1.6V6.7a5.1 5.1 0 01-4.9-4.7z" />
     </svg>
   );
@@ -33,7 +33,7 @@ function TikTokIcon() {
 
 function YouTubeIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="currentColor" className="h-6 w-6" aria-hidden="true">
       <path d="M21.6 7.2a2.9 2.9 0 00-2-2C17.9 4.7 12 4.7 12 4.7s-5.9 0-7.6.5a2.9 2.9 0 00-2 2A30 30 0 002 12a30 30 0 00.4 4.8 2.9 2.9 0 002 2c1.7.5 7.6.5 7.6.5s5.9 0 7.6-.5a2.9 2.9 0 002-2A30 30 0 0022 12a30 30 0 00-.4-4.8zM9.8 15.3V8.7l5.7 3.3z" />
     </svg>
   );
@@ -55,22 +55,22 @@ export default function Footer() {
     <footer className="border-t border-slate-800 bg-[#0B0F1A] text-slate-300">
       <div className="mx-auto max-w-6xl px-4 pt-12 pb-24 sm:px-6">
         {/* Brand + social */}
-        <div className="flex flex-col items-start justify-between gap-6 sm:flex-row sm:items-center">
-          <div>
+        <div className="grid grid-cols-1 items-center gap-8 sm:grid-cols-3">
+          <div className="justify-self-start">
             <Logo variant="footer" />
             <p className="mt-2 font-mono text-xs text-slate-500">{SITE.tagline}</p>
           </div>
 
           {SOCIALS.length > 0 && (
-            <div className="flex flex-col items-start sm:items-center">
-              <span className="font-display text-sm font-medium tracking-wide text-slate-200">
+            <div className="flex flex-col items-center justify-self-center">
+              <span className="font-display text-base font-semibold tracking-wide text-white sm:text-lg">
                 Follow us!
               </span>
               <div
                 aria-hidden="true"
-                className="mt-2 mb-3 h-[1.5px] w-full min-w-[168px] rounded-full bg-gradient-to-r from-[#00A8FF] via-[#3D5AFE] to-[#7C3AED]"
+                className="mt-2 mb-3.5 h-[2px] w-56 rounded-full bg-gradient-to-r from-[#00A8FF] via-[#3D5AFE] to-[#7C3AED] sm:w-64"
               />
-              <div className="flex items-center gap-4">
+              <div className="flex items-center gap-5 sm:gap-6">
                 {SOCIALS.map(({ key, label, url, Icon }) => (
                   <a
                     key={key}
@@ -79,7 +79,7 @@ export default function Footer() {
                     rel="noopener noreferrer"
                     aria-label={label}
                     title={label}
-                    className="flex h-8 w-8 items-center justify-center rounded-md text-slate-200 transition-all hover:scale-110 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3D5AFE]"
+                    className="flex h-10 w-10 items-center justify-center rounded-md text-slate-100 transition-all hover:scale-110 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3D5AFE]"
                   >
                     <Icon />
                   </a>
