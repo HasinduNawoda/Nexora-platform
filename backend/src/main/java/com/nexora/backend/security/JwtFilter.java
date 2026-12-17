@@ -1,9 +1,14 @@
 package com.nexora.backend.security;
 
+import com.nexora.backend.entity.Admin;
+import com.nexora.backend.entity.ReaderUser;
+import com.nexora.backend.repository.AdminRepository;
+import com.nexora.backend.repository.ReaderUserRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.lang.NonNull;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -13,16 +18,26 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
 
 @Component
 public class JwtFilter extends OncePerRequestFilter {
 
     private final JwtUtil jwtUtil;
     private final TokenRevocationService tokenRevocationService;
+    private final ObjectProvider<ReaderUserRepository> readerUserRepositoryProvider;
+    private final ObjectProvider<AdminRepository> adminRepositoryProvider;
 
-    public JwtFilter(JwtUtil jwtUtil, TokenRevocationService tokenRevocationService) {
+    public JwtFilter(
+            JwtUtil jwtUtil,
+            TokenRevocationService tokenRevocationService,
+            ObjectProvider<ReaderUserRepository> readerUserRepositoryProvider,
+            ObjectProvider<AdminRepository> adminRepositoryProvider) {
         this.jwtUtil = jwtUtil;
         this.tokenRevocationService = tokenRevocationService;
+        this.readerUserRepositoryProvider = readerUserRepositoryProvider;
+        this.adminRepositoryProvider = adminRepositoryProvider;
     }
 
     @Override
@@ -39,7 +54,8 @@ public class JwtFilter extends OncePerRequestFilter {
                     String username = jwtUtil.extractUsername(token);
                     String role = jwtUtil.extractRole(token);
 
-                    if (username != null && !username.isBlank() && SecurityRoles.isValidRole(role)) {
+                    if (username != null && !username.isBlank() && SecurityRoles.isValidRole(role)
+                            && isTokenVersionActive(username, role, token)) {
                         UsernamePasswordAuthenticationToken authToken =
                                 new UsernamePasswordAuthenticationToken(
                                         username,
@@ -56,5 +72,26 @@ public class JwtFilter extends OncePerRequestFilter {
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    private boolean isTokenVersionActive(String username, String role, String token) {
+        int tokenVersion = jwtUtil.extractTokenVersion(token);
+        if (SecurityRoles.USER.equals(role)) {
+            ReaderUserRepository repo = readerUserRepositoryProvider.getIfAvailable();
+            if (repo == null) {
+                return true;
+            }
+            Optional<ReaderUser> user = repo.findByUsernameNormalized(username.trim().toLowerCase(Locale.ROOT));
+            return user.isPresent() && user.get().getTokenVersion() == tokenVersion;
+        }
+        if (SecurityRoles.ADMIN.equals(role)) {
+            AdminRepository repo = adminRepositoryProvider.getIfAvailable();
+            if (repo == null) {
+                return true;
+            }
+            Optional<Admin> admin = repo.findByUsername(username);
+            return admin.isPresent() && admin.get().getTokenVersion() == tokenVersion;
+        }
+        return false;
     }
 }

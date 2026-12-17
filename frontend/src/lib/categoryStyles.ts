@@ -39,3 +39,24 @@ export function displayCategories(categories: string[]): string[] {
   const unique = Array.from(new Set(categories.map((c) => c.trim()).filter(Boolean)));
   return unique.length ? unique : ["Uncategorized"];
 }
+
+/** Validates image paths before interpolating into <img> or CSS url(...) backgrounds. */
+export function safeImageUrl(raw?: string | null): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed || /["'()\\\r\n]/.test(trimmed)) {
+    return null;
+  }
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
+    return trimmed;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return parsed.toString();
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}

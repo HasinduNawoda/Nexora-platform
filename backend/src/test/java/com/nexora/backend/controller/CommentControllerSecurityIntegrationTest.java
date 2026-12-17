@@ -102,6 +102,22 @@ class CommentControllerSecurityIntegrationTest {
         alice.setUsernameNormalized("alice");
         alice.setPasswordHash("hashed");
 
+        ReaderUser bob = new ReaderUser();
+        bob.setId(2L);
+        bob.setUsername("bob");
+        bob.setUsernameNormalized("bob");
+        bob.setPasswordHash("hashed");
+
+        ReaderUser spammer = new ReaderUser();
+        spammer.setId(9L);
+        spammer.setUsername("spammer");
+        spammer.setUsernameNormalized("spammer");
+        spammer.setPasswordHash("hashed");
+
+        when(readerUserRepository.findByUsernameNormalized("alice")).thenReturn(Optional.of(alice));
+        when(readerUserRepository.findByUsernameNormalized("bob")).thenReturn(Optional.of(bob));
+        when(readerUserRepository.findByUsernameNormalized("spammer")).thenReturn(Optional.of(spammer));
+
         publishedArticle = new Article();
         publishedArticle.setId(10L);
         publishedArticle.setSlug("java-25-virtual-threads");

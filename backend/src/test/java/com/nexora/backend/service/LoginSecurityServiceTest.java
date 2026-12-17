@@ -89,4 +89,19 @@ class LoginSecurityServiceTest {
         }
         assertEquals(LoginSecurityService.MAX_SECURITY_EVENTS, service.getSecuritySummary().recentEvents().size());
     }
+
+    @Test
+    void distributedCredentialStuffingAcrossIpsLocksTargetUsername() {
+        MutableClock clock = new MutableClock();
+        LoginSecurityService service = new LoginSecurityService(clock);
+
+        for (int i = 0; i < LoginSecurityService.MAX_GLOBAL_FAILED_ATTEMPTS_PER_USER; i++) {
+            service.recordFailedAttempt("192.0.2." + (i + 1), "target_user");
+        }
+
+        assertThrows(
+                RateLimitExceededException.class,
+                () -> service.checkLoginAllowed("198.51.100.250", "target_user")
+        );
+    }
 }

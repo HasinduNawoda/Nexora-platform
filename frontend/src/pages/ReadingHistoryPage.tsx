@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
 import Tag from "../components/Tag";
-import { CATEGORY_GRADIENT, displayCategories, primaryCategory } from "../lib/categoryStyles";
+import { CATEGORY_GRADIENT, displayCategories, primaryCategory, safeImageUrl } from "../lib/categoryStyles";
 import { useArticles } from "../lib/store";
 import { fetchReadingHistory } from "../lib/userApi";
 import type { Article, ReadingHistoryItem } from "../types";
@@ -33,18 +33,6 @@ function formatDateTime(iso?: string | null): string {
     });
   } catch {
     return "";
-  }
-}
-
-function isSafeImage(raw?: string | null): boolean {
-  if (!raw) return false;
-  const trimmed = raw.trim();
-  if (trimmed.startsWith("/")) return true;
-  try {
-    const parsed = new URL(trimmed);
-    return parsed.protocol === "https:" || parsed.protocol === "http:";
-  } catch {
-    return false;
   }
 }
 
@@ -138,7 +126,7 @@ export default function ReadingHistoryPage() {
           <div className="space-y-4">
             <div className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white shadow-sm">
               {items.map((item) => {
-                const safeImg = isSafeImage(item.imagePath) ? item.imagePath : null;
+                const safeImg = safeImageUrl(item.imagePath);
                 const badge = formatEventLabel(item);
                 const when = formatDateTime(item.lastInteractedAt);
                 const commentsCount = item.commentCount ?? 0;

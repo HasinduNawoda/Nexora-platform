@@ -12,11 +12,13 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -78,6 +80,21 @@ public class ArticleController {
         return input.replace("!", "!!")
                 .replace("%", "!%")
                 .replace("_", "!_");
+    }
+
+    private String sanitizeImagePath(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
+            return trimmed;
+        }
+        String lower = trimmed.toLowerCase(java.util.Locale.ROOT);
+        if (lower.startsWith("https://") || lower.startsWith("http://")) {
+            return trimmed;
+        }
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Image path must be a relative path or http(s) URL");
     }
 
     // The frontend only sends {id} placeholders for categories, not full
@@ -144,6 +161,7 @@ public class ArticleController {
         article.setId(null);
         article.setViews(0L);
         article.setCommentCount(0L);
+        article.setImagePath(sanitizeImagePath(article.getImagePath()));
         article.setCategories(resolveCategories(article.getCategories()));
         Article saved = articleRepository.save(article);
         if (articleIndexingService != null) {
@@ -166,7 +184,7 @@ public class ArticleController {
                     article.setReadTime(updatedArticle.getReadTime());
                     article.setFeatured(updatedArticle.isFeatured());
                     article.setStatus(updatedArticle.getStatus());
-                    article.setImagePath(updatedArticle.getImagePath());
+                    article.setImagePath(sanitizeImagePath(updatedArticle.getImagePath()));
                     article.setMetaTitle(updatedArticle.getMetaTitle());
                     article.setMetaDescription(updatedArticle.getMetaDescription());
                     article.setCategories(resolveCategories(updatedArticle.getCategories()));

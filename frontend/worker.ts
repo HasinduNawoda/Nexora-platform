@@ -1,22 +1,49 @@
 // Cloudflare Worker entry point.
 //
-// - Requests to /api/* are forwarded server-side to the real backend.
-//   Because this runs on Cloudflare's edge (not in the browser), it can
-//   call the plain-HTTP backend without hitting the browser's
-//   mixed-content block, and the browser only ever talks to our own
-//   HTTPS domain — so there's no CORS issue either.
+// - Requests to /api/* are forwarded server-to-server to BACKEND_ORIGIN
+//   (prefer setting BACKEND_ORIGIN as an https:// Worker env/secret once TLS is enabled on the VPS).
 // - Everything else is served as a static asset (the built React app),
-//   via the ASSETS binding configured in wrangler.jsonc.
+//   via the ASSETS binding configured in wrangler.jsonc, with strict security headers.
 
-const BACKEND_ORIGIN = "http://141-148-23-179.nip.io:8080";
+const DEFAULT_BACKEND_ORIGIN = "http://141-148-23-179.nip.io:8080";
 
 // Update this if the site is ever moved to a different domain.
 const SITE_ORIGIN = "https://nexora.hasindunawoda78.workers.dev";
+
+const DOCUMENT_CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com data:",
+  "img-src 'self' https: data: blob:",
+  "media-src 'self' https: blob:",
+  "frame-src https://www.youtube.com https://www.youtube-nocookie.com",
+  "connect-src 'self' https:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+
+function applySecurityHeaders(headers: Headers, includeCsp: boolean): void {
+  headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("X-Frame-Options", "DENY");
+  headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  if (includeCsp) {
+    headers.set("Content-Security-Policy", DOCUMENT_CSP);
+  }
+}
 
 interface BackendArticle {
   slug: string;
   status: "DRAFT" | "PUBLISHED";
   date: string; // ISO date
+}
+
+interface WorkerEnv {
+  ASSETS: Fetcher;
+  BACKEND_ORIGIN?: string;
 }
 
 function xmlEscape(value: string): string {
@@ -28,12 +55,12 @@ function xmlEscape(value: string): string {
     .replace(/'/g, "&apos;");
 }
 
-async function buildSitemap(): Promise<string> {
+async function buildSitemap(backendOrigin: string): Promise<string> {
   const staticUrls = ["", "about", "privacy", "terms"];
 
   let articleUrls: string[] = [];
   try {
-    const res = await fetch(`${BACKEND_ORIGIN}/api/articles`);
+    const res = await fetch(`${backendOrigin}/api/articles`);
     if (res.ok) {
       const articles: BackendArticle[] = await res.json();
       articleUrls = articles
@@ -61,38 +88,33 @@ Sitemap: ${SITE_ORIGIN}/sitemap.xml
 `;
 
 export default {
-  async fetch(request: Request, env: { ASSETS: Fetcher }): Promise<Response> {
+  async fetch(request: Request, env: WorkerEnv): Promise<Response> {
     const url = new URL(request.url);
+    const backendOrigin = (env.BACKEND_ORIGIN || DEFAULT_BACKEND_ORIGIN).replace(/\/+$/, "");
 
     if (url.pathname === "/robots.txt") {
-      return new Response(ROBOTS_TXT, {
-        headers: {
-          "content-type": "text/plain; charset=utf-8",
-          "cache-control": "no-store",
-        },
+      const headers = new Headers({
+        "content-type": "text/plain; charset=utf-8",
+        "cache-control": "no-store",
       });
+      applySecurityHeaders(headers, false);
+      return new Response(ROBOTS_TXT, { headers });
     }
 
     if (url.pathname === "/sitemap.xml") {
-      const sitemap = await buildSitemap();
-      return new Response(sitemap, {
-        headers: {
-          "content-type": "application/xml; charset=utf-8",
-          "cache-control": "no-store",
-        },
+      const sitemap = await buildSitemap(backendOrigin);
+      const headers = new Headers({
+        "content-type": "application/xml; charset=utf-8",
+        "cache-control": "no-store",
       });
+      applySecurityHeaders(headers, false);
+      return new Response(sitemap, { headers });
     }
 
     if (url.pathname.startsWith("/api/")) {
-      const backendUrl = BACKEND_ORIGIN + url.pathname + url.search;
+      const backendUrl = backendOrigin + url.pathname + url.search;
       const isBodyless = ["GET", "HEAD"].includes(request.method);
 
-      // Forward headers server-to-server, but drop the browser-context
-      // headers that leak the Worker's own origin into the request.
-      // Spring's CORS filter checks Origin on every request (not just
-      // preflight OPTIONS) and rejects anything not in its allow-list —
-      // since this hop is edge-to-backend, not browser-to-backend, the
-      // backend never needs to see it.
       const forwardHeaders = new Headers(request.headers);
       forwardHeaders.delete("origin");
       forwardHeaders.delete("referer");
@@ -103,13 +125,10 @@ export default {
         body: isBodyless ? undefined : await request.arrayBuffer(),
       });
 
-      // Same idea in reverse: don't blindly relay the backend's raw
-      // response headers back to the browser (e.g. any CORS headers
-      // scoped to localhost, or hop-by-hop headers), since the browser
-      // is talking to our own HTTPS origin and doesn't need them.
       const responseHeaders = new Headers(response.headers);
       responseHeaders.delete("access-control-allow-origin");
       responseHeaders.delete("access-control-allow-credentials");
+      applySecurityHeaders(responseHeaders, false);
 
       return new Response(response.body, {
         status: response.status,
@@ -117,6 +136,16 @@ export default {
       });
     }
 
-    return env.ASSETS.fetch(request);
+    const assetResponse = await env.ASSETS.fetch(request);
+    const contentType = assetResponse.headers.get("content-type") || "";
+    const isHtml = contentType.includes("text/html");
+    const headers = new Headers(assetResponse.headers);
+    applySecurityHeaders(headers, isHtml);
+
+    return new Response(assetResponse.body, {
+      status: assetResponse.status,
+      statusText: assetResponse.statusText,
+      headers,
+    });
   },
 };

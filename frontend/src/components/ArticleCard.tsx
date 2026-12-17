@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import type { Article } from "../types";
 import Tag from "./Tag";
-import { CATEGORY_GRADIENT, primaryCategory, displayCategories } from "../lib/categoryStyles";
+import { CATEGORY_GRADIENT, primaryCategory, displayCategories, safeImageUrl } from "../lib/categoryStyles";
 
 interface ArticleCardProps {
   article: Article;
@@ -18,6 +18,7 @@ interface ArticleCardProps {
 // content in place.
 export default function ArticleCard({ article, eyebrow, showChevron = true }: ArticleCardProps) {
   const href = `/articles/${article.slug ?? article.id}`;
+  const coverUrl = safeImageUrl(article.imagePath);
 
   return (
     <Link
@@ -27,9 +28,9 @@ export default function ArticleCard({ article, eyebrow, showChevron = true }: Ar
       <div className="flex flex-col md:flex-row">
         <div
           className={`flex h-48 items-center justify-center bg-gradient-to-br bg-cover bg-center md:h-auto md:w-2/5 ${CATEGORY_GRADIENT[primaryCategory(article.categories)]}`}
-          style={article.imagePath ? { backgroundImage: `url(${article.imagePath})` } : undefined}
+          style={coverUrl ? { backgroundImage: `url(${coverUrl})` } : undefined}
         >
-          {!article.imagePath && (
+          {!coverUrl && (
             <span className="font-display text-5xl font-bold text-white/20 select-none" aria-hidden="true">
               {article.index}
             </span>

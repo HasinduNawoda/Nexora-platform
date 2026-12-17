@@ -101,7 +101,15 @@ class AuthAndArticleSecurityIntegrationTest {
         admin.setUsername("nexora_admin");
         admin.setPasswordHash(passwordEncoder.encode("StrongSecret#2026"));
 
+        ReaderUser readerAlice = new ReaderUser();
+        readerAlice.setId(2L);
+        readerAlice.setUsername("reader_alice");
+        readerAlice.setUsernameNormalized("reader_alice");
+        readerAlice.setPasswordHash("hashed");
+
         when(adminRepository.findByUsername("nexora_admin")).thenReturn(Optional.of(admin));
+        when(adminRepository.findByUsernameIgnoreCase("nexora_admin")).thenReturn(Optional.of(admin));
+        when(readerUserRepository.findByUsernameNormalized("reader_alice")).thenReturn(Optional.of(readerAlice));
         when(jwtUtil.generateToken("nexora_admin", SecurityRoles.ADMIN)).thenReturn("mock-jwt-token");
         when(jwtUtil.isTokenValid("valid-admin-jwt")).thenReturn(true);
         when(jwtUtil.extractUsername("valid-admin-jwt")).thenReturn("nexora_admin");
@@ -302,8 +310,17 @@ class AuthAndArticleSecurityIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error", containsString("Unsupported")));
 
+        MockMultipartFile spoofedPng = new MockMultipartFile(
+                "file", "spoof.png", "image/png", new byte[]{1, 2, 3, 4});
+
+        mockMvc.perform(multipart("/api/admin/upload")
+                        .file(spoofedPng)
+                        .header("Authorization", "Bearer valid-admin-jwt"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error", containsString("Invalid or spoofed")));
+
         MockMultipartFile pngFile = new MockMultipartFile(
-                "file", "photo.png", "image/png", new byte[]{1, 2, 3, 4});
+                "file", "photo.png", "image/png", new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A});
 
         mockMvc.perform(multipart("/api/admin/upload")
                         .file(pngFile)
@@ -473,5 +490,38 @@ class AuthAndArticleSecurityIntegrationTest {
                         ))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.token").value("mock-reader-jwt"));
+    }
+
+    @Test
+    void readerCannotRegisterAdminOrReservedUsernameAndArticleRejectsUnsafeImagePath() throws Exception {
+        mockMvc.perform(post("/api/auth/register")
+                        .with(req -> { req.setRemoteAddr("198.51.100.210"); return req; })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "username", "Nexora_Admin",
+                                "password", "StrongReader#2026"
+                        ))))
+                .andExpect(status().isConflict());
+
+        mockMvc.perform(post("/api/auth/register")
+                        .with(req -> { req.setRemoteAddr("198.51.100.211"); return req; })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "username", "admin",
+                                "password", "StrongReader#2026"
+                        ))))
+                .andExpect(status().isConflict());
+
+        String unsafeArticle = objectMapper.writeValueAsString(Map.of(
+                "title", "Unsafe Image Article",
+                "slug", "unsafe-image-article",
+                "content", "Body",
+                "imagePath", "javascript:alert(1)"
+        ));
+        mockMvc.perform(post("/api/articles")
+                        .header("Authorization", "Bearer valid-admin-jwt")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(unsafeArticle))
+                .andExpect(status().isBadRequest());
     }
 }

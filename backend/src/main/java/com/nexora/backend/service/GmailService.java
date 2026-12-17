@@ -48,6 +48,7 @@ public class GmailService {
     private static final long SINGLE_ROW_ID = 1L;
     private static final int INITIAL_SYNC_MAX_RESULTS = 50;
     private static final int PREVIEW_MAX_LENGTH = 200;
+    private static final long OAUTH_STATE_TTL_SECONDS = 600L;
     private static final JsonFactory JSON_FACTORY = JacksonFactory.getDefaultInstance();
 
     private final GmailConnectionRepository connectionRepository;
@@ -91,6 +92,7 @@ public class GmailService {
         GmailConnection conn = connectionRepository.findById(SINGLE_ROW_ID)
                 .orElse(new GmailConnection());
         conn.setOauthState(state);
+        conn.setOauthStateCreatedAt(Instant.now());
         if (conn.getId() == null) {
             conn.setId(SINGLE_ROW_ID);
         }
@@ -115,12 +117,16 @@ public class GmailService {
             return false;
         }
         GmailConnection conn = connectionRepository.findById(SINGLE_ROW_ID).orElse(null);
-        if (conn == null || conn.getOauthState() == null || !conn.getOauthState().equals(state)) {
+        boolean stateExpired = conn != null
+                && conn.getOauthStateCreatedAt() != null
+                && Instant.now().isAfter(conn.getOauthStateCreatedAt().plusSeconds(OAUTH_STATE_TTL_SECONDS));
+        if (conn == null || conn.getOauthState() == null || !conn.getOauthState().equals(state) || stateExpired) {
             return false;
         }
 
         // Consume the OAuth state unconditionally so a matched state token can never be replayed.
         conn.setOauthState(null);
+        conn.setOauthStateCreatedAt(null);
         connectionRepository.save(conn);
 
         try {
@@ -181,31 +187,10 @@ public class GmailService {
     public List<Map<String, String>> getNewsEmails(List<String> senders) {
         List<Map<String, String>> emailList = new ArrayList<>();
         try {
-            HttpTransport transport = GoogleNetHttpTransport.newTrustedTransport();
+            GmailConnection conn = connectionRepository.findById(SINGLE_ROW_ID)
+                    .orElseThrow(() -> new GmailAccessRevokedException("Gmail is not connected — please connect first"));
 
-            // Load credentials from the bundled credentials.json (same as prototype)
-            java.io.InputStream in = GmailService.class.getResourceAsStream("/credentials.json");
-            if (in == null) {
-                throw new IllegalStateException("Gmail credentials.json is not available.");
-            }
-            com.google.api.client.googleapis.auth.oauth2.GoogleClientSecrets clientSecrets =
-                    com.google.api.client.googleapis.auth.oauth2.GoogleClientSecrets.load(JSON_FACTORY, new java.io.InputStreamReader(in, StandardCharsets.UTF_8));
-
-            GoogleAuthorizationCodeFlow flow = new GoogleAuthorizationCodeFlow.Builder(
-                    transport, JSON_FACTORY, clientSecrets,
-                    java.util.Collections.singletonList(GmailScopes.GMAIL_READONLY))
-                    .setDataStoreFactory(new com.google.api.client.util.store.FileDataStoreFactory(new java.io.File("tokens")))
-                    .setAccessType("offline")
-                    .build();
-
-            Credential credential = flow.loadCredential("user");
-            if (credential == null) {
-                throw new IllegalStateException("Gmail tokens not found in 'tokens' folder.");
-            }
-
-            Gmail service = new Gmail.Builder(transport, JSON_FACTORY, credential)
-                    .setApplicationName("Nexora")
-                    .build();
+            Gmail service = buildGmailClient(conn);
 
             List<String> validSenders = sanitizeSenders(senders);
             String query = validSenders.isEmpty()

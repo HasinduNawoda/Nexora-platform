@@ -92,8 +92,8 @@ export function resetUserAvatar(): Promise<UserProfile> {
 export function changeUserPassword(payload: {
   currentPassword: string;
   newPassword: string;
-}): Promise<{ message: string }> {
-  return api.post<{ message: string }>("/user/profile/password", payload);
+}): Promise<{ message: string; token?: string }> {
+  return api.post<{ message: string; token?: string }>("/user/profile/password", payload);
 }
 
 export function fetchReadingHistory(page = 0, size = 20): Promise<ReadingHistoryPage> {

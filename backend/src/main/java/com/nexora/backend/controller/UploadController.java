@@ -1,5 +1,6 @@
 package com.nexora.backend.controller;
 
+import com.nexora.backend.security.MediaValidationUtils;
 import com.nexora.backend.service.CloudinaryService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -11,7 +12,6 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -24,23 +24,16 @@ public class UploadController {
 
     private static final Set<String> ALLOWED_CONTENT_TYPES = Set.of(
             "image/jpeg",
-            "image/jpg",
             "image/png",
             "image/webp",
             "image/gif",
             "video/mp4",
             "video/webm",
             "audio/mpeg",
-            "audio/mp3",
             "audio/wav",
-            "audio/x-wav",
             "audio/ogg",
             "audio/mp4",
             "audio/webm"
-    );
-
-    private static final Set<String> BLOCKED_EXTENSIONS = Set.of(
-            ".svg", ".html", ".htm", ".xhtml", ".js", ".mjs", ".jsp", ".php", ".exe", ".sh", ".bat"
     );
 
     private final CloudinaryService cloudinaryService;
@@ -58,24 +51,20 @@ public class UploadController {
             return ResponseEntity.badRequest().body(Map.of("error", "File size exceeds 10 MB limit"));
         }
 
-        String contentType = file.getContentType() != null
-                ? file.getContentType().trim().toLowerCase(Locale.ROOT)
-                : "";
+        String contentType = MediaValidationUtils.normalizeMimeType(file.getContentType());
         if (!ALLOWED_CONTENT_TYPES.contains(contentType)) {
             return ResponseEntity.badRequest().body(Map.of("error", "Unsupported file type."));
         }
 
-        String filename = file.getOriginalFilename();
-        if (filename != null) {
-            String lowerName = filename.trim().toLowerCase(Locale.ROOT);
-            for (String blockedExt : BLOCKED_EXTENSIONS) {
-                if (lowerName.endsWith(blockedExt)) {
-                    return ResponseEntity.badRequest().body(Map.of("error", "Unsupported file extension."));
-                }
-            }
+        if (MediaValidationUtils.hasBlockedExtension(file.getOriginalFilename())) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Unsupported file extension."));
         }
 
         try {
+            byte[] bytes = file.getBytes();
+            if (!MediaValidationUtils.hasValidMediaSignature(bytes, contentType)) {
+                return ResponseEntity.badRequest().body(Map.of("error", "Invalid or spoofed media file content."));
+            }
             String url = cloudinaryService.uploadFile(file);
             return ResponseEntity.ok(Map.of("url", url));
         } catch (IOException e) {

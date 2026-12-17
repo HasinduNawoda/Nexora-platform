@@ -16,7 +16,13 @@ app = FastAPI(title="Nexora ML Recommendation Service", version="1.0.0")
 
 def verify_internal_token(x_internal_token: str | None = Header(default=None)) -> None:
     expected = os.getenv("ML_INTERNAL_TOKEN", "").strip()
+    require_token = os.getenv("NEXORA_REQUIRE_INTERNAL_TOKEN", "false").strip().lower() == "true"
     if not expected:
+        if require_token:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Internal authentication token is required but not configured",
+            )
         return
     if not x_internal_token or not hmac.compare_digest(x_internal_token, expected):
         raise HTTPException(

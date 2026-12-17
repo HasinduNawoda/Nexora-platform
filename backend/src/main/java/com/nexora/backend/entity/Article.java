@@ -19,15 +19,19 @@ public class Article {
     private String title;
 
     @NotBlank(message = "Slug is required")
+    @Size(max = 200, message = "Slug must be under 200 characters")
     @Column(unique = true)
     private String slug;
 
+    @Size(max = 1000, message = "Excerpt must be under 1000 characters")
     private String excerpt;
 
     @Column(columnDefinition = "TEXT")
     @NotBlank(message = "Content is required")
+    @Size(max = 200000, message = "Content exceeds maximum length")
     private String content;
 
+    @Size(max = 120, message = "Author must be under 120 characters")
     private String author;
 
     private LocalDate date;
@@ -43,9 +47,13 @@ public class Article {
     @Enumerated(EnumType.STRING)
     private ArticleStatus status;
 
+    @Size(max = 1000, message = "Image path must be under 1000 characters")
     private String imagePath;
 
+    @Size(max = 200, message = "Meta title must be under 200 characters")
     private String metaTitle;
+
+    @Size(max = 500, message = "Meta description must be under 500 characters")
     private String metaDescription;
 
     @ManyToMany

@@ -134,3 +134,10 @@ def test_internal_token_guard_when_configured(monkeypatch):
     )
     assert auth.status_code == 200
     assert len(auth.json()["embedding"]) == EMBEDDING_DIM
+
+
+def test_internal_token_guard_fails_closed_when_required_and_unset(monkeypatch):
+    monkeypatch.delenv("ML_INTERNAL_TOKEN", raising=False)
+    monkeypatch.setenv("NEXORA_REQUIRE_INTERNAL_TOKEN", "true")
+    resp = client.post("/internal/embed-query", json={"text": "ai security"})
+    assert resp.status_code == 503

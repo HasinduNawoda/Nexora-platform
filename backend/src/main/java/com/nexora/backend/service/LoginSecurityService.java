@@ -31,6 +31,7 @@ public class LoginSecurityService {
 
     static final int MAX_LOGIN_REQUESTS_PER_MINUTE = 10;
     static final int MAX_FAILED_ATTEMPTS = 5;
+    static final int MAX_GLOBAL_FAILED_ATTEMPTS_PER_USER = 20;
     static final long RATE_WINDOW_MS = 60_000L;
     static final long LOCKOUT_DURATION_MS = 15 * 60_000L;
     static final long HONEYPOT_BAN_DURATION_MS = 30 * 60_000L;
@@ -99,6 +100,17 @@ public class LoginSecurityService {
             failedAttempts.remove(lockoutKey);
         }
 
+        String globalUserKey = buildLockoutKey("GLOBAL", username);
+        if (!globalUserKey.endsWith("|")) {
+            FailedTracker globalTracker = failedAttempts.get(globalUserKey);
+            if (globalTracker != null && globalTracker.lockedUntilMs > 0) {
+                if (now < globalTracker.lockedUntilMs) {
+                    throw new RateLimitExceededException("Too many failed login attempts for this account. Please try again later.");
+                }
+                failedAttempts.remove(globalUserKey);
+            }
+        }
+
         evictIfNeeded(loginIpWindows, MAX_TRACKED_KEYS);
         Deque<Long> timestamps = loginIpWindows.computeIfAbsent(ip, k -> new ArrayDeque<>());
         pruneOlderThan(timestamps, now - RATE_WINDOW_MS);
@@ -131,10 +143,31 @@ public class LoginSecurityService {
             recordEventInternal("BRUTE_FORCE_LOCKOUT", clientIp, "/api/auth/login", null, username, now);
             log.warn("[SECURITY LOCKOUT] Locked login for ip={} user={}", sanitizeLog(clientIp), sanitizeLog(username));
         }
+
+        String globalKey = buildLockoutKey("GLOBAL", username);
+        if (!globalKey.endsWith("|")) {
+            evictIfNeeded(failedAttempts, MAX_TRACKED_KEYS);
+            FailedTracker globalTracker = failedAttempts.computeIfAbsent(globalKey, k -> {
+                FailedTracker created = new FailedTracker();
+                created.windowStartMs = now;
+                return created;
+            });
+            if (now - globalTracker.windowStartMs > LOCKOUT_DURATION_MS) {
+                globalTracker.failures = 0;
+                globalTracker.windowStartMs = now;
+                globalTracker.lockedUntilMs = 0L;
+            }
+            globalTracker.failures++;
+            if (globalTracker.failures >= MAX_GLOBAL_FAILED_ATTEMPTS_PER_USER) {
+                globalTracker.lockedUntilMs = now + LOCKOUT_DURATION_MS;
+                recordEventInternal("DISTRIBUTED_LOCKOUT", clientIp, "/api/auth/login", null, username, now);
+            }
+        }
     }
 
     public synchronized void recordSuccessfulLogin(String clientIp, String username) {
         failedAttempts.remove(buildLockoutKey(normalizeKey(clientIp), username));
+        failedAttempts.remove(buildLockoutKey("GLOBAL", username));
     }
 
     /**

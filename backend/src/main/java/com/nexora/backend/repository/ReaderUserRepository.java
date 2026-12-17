@@ -9,4 +9,6 @@ public interface ReaderUserRepository extends JpaRepository<ReaderUser, Long> {
     Optional<ReaderUser> findByUsernameNormalized(String usernameNormalized);
 
     boolean existsByUsernameNormalized(String usernameNormalized);
+
+    Optional<ReaderUser> findByEmailIgnoreCase(String email);
 }

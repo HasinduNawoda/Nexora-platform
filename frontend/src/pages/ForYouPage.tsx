@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
 import Tag from "../components/Tag";
-import { CATEGORY_GRADIENT, displayCategories, primaryCategory } from "../lib/categoryStyles";
+import { CATEGORY_GRADIENT, displayCategories, primaryCategory, safeImageUrl } from "../lib/categoryStyles";
 import { useAuthSession } from "../lib/auth";
 import { useArticles } from "../lib/store";
 import {
@@ -32,18 +32,6 @@ function formatLabel(value?: string | null): string {
 function formatViews(n: number): string {
   if (n >= 1000) return `${(n / 1000).toFixed(1)}k`;
   return String(n);
-}
-
-function isSafeImage(raw?: string | null): boolean {
-  if (!raw) return false;
-  const trimmed = raw.trim();
-  if (trimmed.startsWith("/")) return true;
-  try {
-    const parsed = new URL(trimmed);
-    return parsed.protocol === "https:" || parsed.protocol === "http:";
-  } catch {
-    return false;
-  }
 }
 
 export default function ForYouPage() {
@@ -354,7 +342,7 @@ export default function ForYouPage() {
                 <div className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white shadow-sm">
                   {recommendations.map((item, idx) => {
                     const isSaved = bookmarkedIds.has(item.id);
-                    const safeImg = isSafeImage(item.imagePath) ? item.imagePath : null;
+                    const safeImg = safeImageUrl(item.imagePath);
                     const isHovered = hoveredId === item.id;
 
                     return (

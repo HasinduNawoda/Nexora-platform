@@ -17,9 +17,11 @@ public class JwtUtil {
     @Value("${jwt.secret:}")
     private String SECRET;
 
-    private static final long EXPIRATION_MS = 1000L * 60 * 60 * 24; // 24 hours
+    private static final long ADMIN_EXPIRATION_MS = 1000L * 60 * 60 * 8; // 8 hours
+    private static final long USER_EXPIRATION_MS = 1000L * 60 * 60 * 24; // 24 hours
     private static final int MIN_SECRET_BYTES = 32;
     private static final String ROLE_CLAIM = "role";
+    private static final String TOKEN_VERSION_CLAIM = "tv";
 
     private Key getSigningKey() {
         if (SECRET == null || SECRET.isBlank()) {
@@ -37,15 +39,21 @@ public class JwtUtil {
     }
 
     public String generateToken(String username, String role) {
+        return generateToken(username, role, 0);
+    }
+
+    public String generateToken(String username, String role, int tokenVersion) {
         if (!SecurityRoles.isValidRole(role)) {
             throw new IllegalArgumentException("Unsupported role: " + role);
         }
+        long ttlMs = SecurityRoles.ADMIN.equals(role) ? ADMIN_EXPIRATION_MS : USER_EXPIRATION_MS;
         return Jwts.builder()
                 .setId(UUID.randomUUID().toString())
                 .setSubject(username)
                 .claim(ROLE_CLAIM, role)
+                .claim(TOKEN_VERSION_CLAIM, tokenVersion)
                 .setIssuedAt(new Date())
-                .setExpiration(new Date(System.currentTimeMillis() + EXPIRATION_MS))
+                .setExpiration(new Date(System.currentTimeMillis() + ttlMs))
                 .signWith(getSigningKey(), SignatureAlgorithm.HS256)
                 .compact();
     }
@@ -66,6 +74,16 @@ public class JwtUtil {
                 .parseClaimsJws(token)
                 .getBody()
                 .get(ROLE_CLAIM, String.class);
+    }
+
+    public int extractTokenVersion(String token) {
+        Integer tv = Jwts.parserBuilder()
+                .setSigningKey(getSigningKey())
+                .build()
+                .parseClaimsJws(token)
+                .getBody()
+                .get(TOKEN_VERSION_CLAIM, Integer.class);
+        return tv != null ? tv : 0;
     }
 
     public long extractExpirationMillis(String token) {

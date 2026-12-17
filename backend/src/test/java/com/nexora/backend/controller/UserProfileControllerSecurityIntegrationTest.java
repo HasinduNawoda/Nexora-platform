@@ -15,6 +15,7 @@ import com.nexora.backend.security.JwtUtil;
 import com.nexora.backend.security.SecurityRoles;
 import com.nexora.backend.security.TokenRevocationService;
 import com.nexora.backend.service.CloudinaryService;
+import com.nexora.backend.service.UserProfileRateLimiter;
 import com.nexora.backend.service.UserProfileService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -58,7 +59,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         JwtFilter.class,
         TokenRevocationService.class,
         GlobalExceptionHandler.class,
-        UserProfileService.class
+        UserProfileService.class,
+        UserProfileRateLimiter.class
 })
 class UserProfileControllerSecurityIntegrationTest {
 
@@ -228,7 +230,14 @@ class UserProfileControllerSecurityIntegrationTest {
     }
 
     @Test
-    void changePasswordVerifiesCurrentPasswordAndEncodesNewHash() throws Exception {
+    void changePasswordVerifiesCurrentPasswordRotatesTokenVersionAndRateLimits() throws Exception {
+        when(jwtUtil.isTokenValid("alice-pw-jwt")).thenReturn(true);
+        when(jwtUtil.extractUsername("alice-pw-jwt")).thenReturn("alice");
+        when(jwtUtil.extractRole("alice-pw-jwt")).thenReturn(SecurityRoles.USER);
+        when(jwtUtil.extractExpirationMillis("alice-pw-jwt"))
+                .thenReturn(System.currentTimeMillis() + 60_000L);
+        when(jwtUtil.generateToken("alice", SecurityRoles.USER, 1)).thenReturn("alice-v1-jwt");
+
         mockMvc.perform(post("/api/user/profile/password")
                         .header("Authorization", "Bearer admin-jwt")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -239,7 +248,7 @@ class UserProfileControllerSecurityIntegrationTest {
                 .andExpect(status().isForbidden());
 
         mockMvc.perform(post("/api/user/profile/password")
-                        .header("Authorization", "Bearer alice-jwt")
+                        .header("Authorization", "Bearer alice-pw-jwt")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "currentPassword", "wrongpass",
@@ -248,7 +257,7 @@ class UserProfileControllerSecurityIntegrationTest {
                 .andExpect(status().isBadRequest());
 
         mockMvc.perform(post("/api/user/profile/password")
-                        .header("Authorization", "Bearer alice-jwt")
+                        .header("Authorization", "Bearer alice-pw-jwt")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "currentPassword", "oldpass123",
@@ -257,16 +266,58 @@ class UserProfileControllerSecurityIntegrationTest {
                 .andExpect(status().isBadRequest());
 
         mockMvc.perform(post("/api/user/profile/password")
-                        .header("Authorization", "Bearer alice-jwt")
+                        .header("Authorization", "Bearer alice-pw-jwt")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "currentPassword", "oldpass123",
                                 "newPassword", "newpass456"
                         ))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.message").value("Password updated"));
+                .andExpect(jsonPath("$.message").value("Password updated"))
+                .andExpect(jsonPath("$.token").value("alice-v1-jwt"));
 
         assertTrue(passwordEncoder.matches("newpass456", alice.getPasswordHash()));
+        assertEquals(1, alice.getTokenVersion());
+        assertTrue(tokenRevocationService.isRevoked("alice-pw-jwt"));
+
+        // Stale v0 token is rejected by JwtFilter because alice.tokenVersion is now 1
+        when(jwtUtil.isTokenValid("alice-stale-v0")).thenReturn(true);
+        when(jwtUtil.extractUsername("alice-stale-v0")).thenReturn("alice");
+        when(jwtUtil.extractRole("alice-stale-v0")).thenReturn(SecurityRoles.USER);
+        when(jwtUtil.extractTokenVersion("alice-stale-v0")).thenReturn(0);
+        mockMvc.perform(get("/api/user/profile")
+                        .header("Authorization", "Bearer alice-stale-v0"))
+                .andExpect(status().isUnauthorized());
+
+        // Per-user password rate limit blocks brute-force bursts after 5 attempts
+        ReaderUser limited = new ReaderUser();
+        limited.setId(99L);
+        limited.setUsername("ratelimit_user");
+        limited.setUsernameNormalized("ratelimit_user");
+        limited.setPasswordHash(passwordEncoder.encode("secret1234"));
+        when(readerUserRepository.findByUsernameNormalized("ratelimit_user")).thenReturn(Optional.of(limited));
+        when(jwtUtil.isTokenValid("limited-jwt")).thenReturn(true);
+        when(jwtUtil.extractUsername("limited-jwt")).thenReturn("ratelimit_user");
+        when(jwtUtil.extractRole("limited-jwt")).thenReturn(SecurityRoles.USER);
+
+        for (int i = 0; i < 5; i++) {
+            mockMvc.perform(post("/api/user/profile/password")
+                            .header("Authorization", "Bearer limited-jwt")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of(
+                                    "currentPassword", "wrong" + i,
+                                    "newPassword", "newpass456"
+                            ))))
+                    .andExpect(status().isBadRequest());
+        }
+        mockMvc.perform(post("/api/user/profile/password")
+                        .header("Authorization", "Bearer limited-jwt")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "currentPassword", "secret1234",
+                                "newPassword", "newpass456"
+                        ))))
+                .andExpect(status().isTooManyRequests());
     }
 
     @Test

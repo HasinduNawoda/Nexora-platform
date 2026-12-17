@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import type { Article } from "../types";
 import Tag from "./Tag";
-import { CATEGORY_GRADIENT, primaryCategory, displayCategories } from "../lib/categoryStyles";
+import { CATEGORY_GRADIENT, primaryCategory, displayCategories, safeImageUrl } from "../lib/categoryStyles";
 
 interface ArticleRowProps {
   article: Article;
@@ -16,6 +16,7 @@ interface ArticleRowProps {
 // need to know about (or affect) any other row.
 export default function ArticleRow({ article, isHovered, onHover, eyebrow }: ArticleRowProps) {
   const href = `/articles/${article.slug ?? article.id}`;
+  const coverUrl = safeImageUrl(article.imagePath);
 
   return (
     <div id={`article-${article.id}`} className="scroll-mt-24 border-b border-slate-200">
@@ -46,9 +47,9 @@ export default function ArticleRow({ article, isHovered, onHover, eyebrow }: Art
         <div
           aria-hidden="true"
           className={`hidden h-16 w-24 flex-shrink-0 items-center justify-center rounded-md bg-gradient-to-br bg-cover bg-center sm:flex ${CATEGORY_GRADIENT[primaryCategory(article.categories)]}`}
-          style={article.imagePath ? { backgroundImage: `url(${article.imagePath})` } : undefined}
+          style={coverUrl ? { backgroundImage: `url(${coverUrl})` } : undefined}
         >
-          {!article.imagePath && (
+          {!coverUrl && (
             <span className="font-display text-sm font-bold text-white/30 select-none">
               {article.index}
             </span>

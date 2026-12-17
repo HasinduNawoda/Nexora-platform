@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import type { Article, ArticleComment, CategoryFilter } from "../types";
 import { fetchArticles, getArticleBySlug, useArticles } from "../lib/store";
-import { CATEGORY_GRADIENT, primaryCategory, displayCategories } from "../lib/categoryStyles";
+import { CATEGORY_GRADIENT, primaryCategory, displayCategories, safeImageUrl } from "../lib/categoryStyles";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
 import Tag from "../components/Tag";
@@ -349,9 +349,9 @@ export default function ArticlePage() {
 
         <div
           className={`mb-8 flex h-56 items-center justify-center rounded-lg bg-gradient-to-br bg-cover bg-center sm:h-72 ${CATEGORY_GRADIENT[primaryCategory(article.categories)]}`}
-          style={article.imagePath ? { backgroundImage: `url(${article.imagePath})` } : undefined}
+          style={safeImageUrl(article.imagePath) ? { backgroundImage: `url(${safeImageUrl(article.imagePath)})` } : undefined}
         >
-          {!article.imagePath && (
+          {!safeImageUrl(article.imagePath) && (
             <span className="font-display text-6xl font-bold text-white/20 select-none" aria-hidden="true">
               {article.index}
             </span>

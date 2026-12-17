@@ -40,6 +40,9 @@ public class AuthController {
     // Valid BCrypt hash used only when username is not found, eliminating username-enumeration timing leaks.
     private static final String DUMMY_BCRYPT_HASH =
             "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
+    private static final java.util.Set<String> RESERVED_USERNAMES = java.util.Set.of(
+            "admin", "administrator", "root", "system", "support", "nexora"
+    );
 
     private final AdminRepository adminRepository;
     private final ReaderUserRepository readerUserRepository;
@@ -97,7 +100,10 @@ public class AuthController {
 
         if (adminOpt.isPresent() && passwordMatches) {
             loginSecurityService.recordSuccessfulLogin(clientIp, username);
-            String token = jwtUtil.generateToken(adminOpt.get().getUsername(), SecurityRoles.ADMIN);
+            int tv = adminOpt.get().getTokenVersion();
+            String token = tv == 0
+                    ? jwtUtil.generateToken(adminOpt.get().getUsername(), SecurityRoles.ADMIN)
+                    : jwtUtil.generateToken(adminOpt.get().getUsername(), SecurityRoles.ADMIN, tv);
             return ResponseEntity.ok(new LoginResponse(token));
         }
 
@@ -129,7 +135,9 @@ public class AuthController {
                     .body(Map.of("error", "Registration failed"));
         }
 
-        if (readerUserRepository.existsByUsernameNormalized(normalized)) {
+        if (RESERVED_USERNAMES.contains(normalized)
+                || adminRepository.findByUsernameIgnoreCase(normalized).isPresent()
+                || readerUserRepository.existsByUsernameNormalized(normalized)) {
             return ResponseEntity.status(HttpStatus.CONFLICT)
                     .body(Map.of("error", "Username is already taken"));
         }
@@ -138,7 +146,12 @@ public class AuthController {
         user.setUsername(username);
         user.setUsernameNormalized(normalized);
         if (request.getEmail() != null && !request.getEmail().trim().isEmpty()) {
-            user.setEmail(request.getEmail().trim().toLowerCase(Locale.ROOT));
+            String normalizedEmail = request.getEmail().trim().toLowerCase(Locale.ROOT);
+            if (readerUserRepository.findByEmailIgnoreCase(normalizedEmail).isPresent()) {
+                return ResponseEntity.status(HttpStatus.CONFLICT)
+                        .body(Map.of("error", "Email address is already in use"));
+            }
+            user.setEmail(normalizedEmail);
         }
         user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
         user.setLastLoginAt(Instant.now());
@@ -149,7 +162,9 @@ public class AuthController {
             pref.setUser(saved);
             userPreferenceRepository.save(pref);
 
-            String token = jwtUtil.generateToken(saved.getUsername(), SecurityRoles.USER);
+            String token = saved.getTokenVersion() == 0
+                    ? jwtUtil.generateToken(saved.getUsername(), SecurityRoles.USER)
+                    : jwtUtil.generateToken(saved.getUsername(), SecurityRoles.USER, saved.getTokenVersion());
             return ResponseEntity.status(HttpStatus.CREATED).body(new LoginResponse(token));
         } catch (DataIntegrityViolationException ex) {
             return ResponseEntity.status(HttpStatus.CONFLICT)
@@ -189,7 +204,10 @@ public class AuthController {
             loginSecurityService.recordSuccessfulLogin(clientIp, normalized);
             user.setLastLoginAt(Instant.now());
             readerUserRepository.save(user);
-            String token = jwtUtil.generateToken(user.getUsername(), SecurityRoles.USER);
+            int tv = user.getTokenVersion();
+            String token = tv == 0
+                    ? jwtUtil.generateToken(user.getUsername(), SecurityRoles.USER)
+                    : jwtUtil.generateToken(user.getUsername(), SecurityRoles.USER, tv);
             return ResponseEntity.ok(new LoginResponse(token));
         }
 

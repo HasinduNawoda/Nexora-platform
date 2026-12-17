@@ -29,7 +29,8 @@ services:
     restart: unless-stopped
     environment:
       NEXORA_EMBEDDING_BACKEND: ${NEXORA_EMBEDDING_BACKEND:-fastembed}
-      ML_INTERNAL_TOKEN: ${ML_INTERNAL_TOKEN:-}
+      NEXORA_REQUIRE_INTERNAL_TOKEN: "true"
+      ML_INTERNAL_TOKEN: ${ML_INTERNAL_TOKEN:?Set ML_INTERNAL_TOKEN in .env}
     volumes:
       - nexora_ml_cache:/app/.cache/fastembed
     healthcheck:

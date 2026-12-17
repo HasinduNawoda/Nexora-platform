@@ -29,6 +29,9 @@ public class ReaderUser {
     @Column(columnDefinition = "TEXT")
     private String avatarUrl;
 
+    @Column
+    private Integer tokenVersion = 0;
+
     @JsonIgnore
     @Column(nullable = false)
     private String passwordHash;
@@ -59,6 +62,9 @@ public class ReaderUser {
 
     public String getAvatarUrl() { return avatarUrl; }
     public void setAvatarUrl(String avatarUrl) { this.avatarUrl = avatarUrl; }
+
+    public int getTokenVersion() { return tokenVersion != null ? tokenVersion : 0; }
+    public void setTokenVersion(Integer tokenVersion) { this.tokenVersion = tokenVersion; }
 
     public String getPasswordHash() { return passwordHash; }
     public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }

@@ -33,6 +33,9 @@ public class GmailConnection {
     @JsonIgnore
     private String oauthState;
 
+    @JsonIgnore
+    private Instant oauthStateCreatedAt;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public String getEmail() { return email; }
@@ -49,4 +52,6 @@ public class GmailConnection {
     public void setLastSyncedAt(Instant lastSyncedAt) { this.lastSyncedAt = lastSyncedAt; }
     public String getOauthState() { return oauthState; }
     public void setOauthState(String oauthState) { this.oauthState = oauthState; }
+    public Instant getOauthStateCreatedAt() { return oauthStateCreatedAt; }
+    public void setOauthStateCreatedAt(Instant oauthStateCreatedAt) { this.oauthStateCreatedAt = oauthStateCreatedAt; }
 }

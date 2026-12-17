@@ -25,6 +25,7 @@ import com.nexora.backend.repository.ReaderUserRepository;
 import com.nexora.backend.repository.UserArticleInteractionRepository;
 import com.nexora.backend.repository.UserArticleStateRepository;
 import com.nexora.backend.repository.UserPreferenceRepository;
+import com.nexora.backend.security.MediaValidationUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -59,13 +60,8 @@ public class UserProfileService {
     private static final Set<String> ALLOWED_AVATAR_TYPES = Set.of(
             "image/png",
             "image/jpeg",
-            "image/jpg",
             "image/webp",
             "image/gif"
-    );
-
-    private static final Set<String> BLOCKED_EXTENSIONS = Set.of(
-            ".svg", ".html", ".htm", ".xhtml", ".js", ".mjs", ".php", ".exe"
     );
 
     private static final Set<InteractionType> HISTORY_EVENTS = EnumSet.of(
@@ -123,7 +119,16 @@ public class UserProfileService {
         if (request != null) {
             if (request.getEmail() != null) {
                 String trimmed = request.getEmail().trim().toLowerCase(Locale.ROOT);
-                user.setEmail(trimmed.isEmpty() ? null : trimmed);
+                if (trimmed.isEmpty()) {
+                    user.setEmail(null);
+                } else {
+                    readerUserRepository.findByEmailIgnoreCase(trimmed).ifPresent(existing -> {
+                        if (!existing.getId().equals(user.getId())) {
+                            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email address is already in use");
+                        }
+                    });
+                    user.setEmail(trimmed);
+                }
             }
             if (request.isRemoveAvatar()) {
                 user.setAvatarUrl(null);
@@ -138,7 +143,7 @@ public class UserProfileService {
         ReaderUser user = requireReaderUser(username);
         validateAvatarFile(file);
 
-        String normalizedType = normalizeMimeType(file.getContentType());
+        String normalizedType = MediaValidationUtils.normalizeMimeType(file.getContentType());
         String storedUrl = resolveStoredAvatarUrl(file, normalizedType);
         user.setAvatarUrl(storedUrl);
         ReaderUser saved = readerUserRepository.save(user);
@@ -154,7 +159,7 @@ public class UserProfileService {
     }
 
     @Transactional
-    public void changePassword(String username, ChangePasswordRequest request) {
+    public int changePassword(String username, ChangePasswordRequest request) {
         ReaderUser user = requireReaderUser(username);
         if (request == null || request.getCurrentPassword() == null || request.getNewPassword() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Password fields are required");
@@ -165,8 +170,11 @@ public class UserProfileService {
         if (passwordEncoder.matches(request.getNewPassword(), user.getPasswordHash())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "New password must differ from current password");
         }
+        int nextVersion = user.getTokenVersion() + 1;
         user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
+        user.setTokenVersion(nextVersion);
         readerUserRepository.save(user);
+        return nextVersion;
     }
 
     @Transactional(readOnly = true)
@@ -390,54 +398,21 @@ public class UserProfileService {
         if (file.getSize() > MAX_AVATAR_BYTES) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Avatar image must be 2 MB or smaller");
         }
-        String contentType = normalizeMimeType(file.getContentType());
+        String contentType = MediaValidationUtils.normalizeMimeType(file.getContentType());
         if (!ALLOWED_AVATAR_TYPES.contains(contentType)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only PNG, JPEG, WEBP, or GIF images are allowed");
         }
-        String filename = file.getOriginalFilename();
-        if (filename != null) {
-            String lower = filename.trim().toLowerCase(Locale.ROOT);
-            for (String blocked : BLOCKED_EXTENSIONS) {
-                if (lower.endsWith(blocked)) {
-                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported image extension");
-                }
-            }
+        if (MediaValidationUtils.hasBlockedExtension(file.getOriginalFilename())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported image extension");
         }
         try {
             byte[] bytes = file.getBytes();
-            if (!hasValidImageSignature(bytes, contentType)) {
+            if (!MediaValidationUtils.hasValidImageSignature(bytes, contentType)) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid image file content");
             }
         } catch (IOException ex) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Could not read image upload");
         }
-    }
-
-    private String normalizeMimeType(String raw) {
-        if (raw == null) {
-            return "";
-        }
-        String lower = raw.trim().toLowerCase(Locale.ROOT);
-        return "image/jpg".equals(lower) ? "image/jpeg" : lower;
-    }
-
-    private boolean hasValidImageSignature(byte[] bytes, String mimeType) {
-        if (bytes == null || bytes.length < 4) {
-            return false;
-        }
-        return switch (mimeType) {
-            case "image/png" -> bytes.length >= 8
-                    && (bytes[0] & 0xFF) == 0x89 && bytes[1] == 0x50
-                    && bytes[2] == 0x4E && bytes[3] == 0x47;
-            case "image/jpeg" -> (bytes[0] & 0xFF) == 0xFF
-                    && (bytes[1] & 0xFF) == 0xD8 && (bytes[2] & 0xFF) == 0xFF;
-            case "image/gif" -> bytes.length >= 6
-                    && bytes[0] == 'G' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == '8';
-            case "image/webp" -> bytes.length >= 12
-                    && bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F'
-                    && bytes[8] == 'W' && bytes[9] == 'E' && bytes[10] == 'B' && bytes[11] == 'P';
-            default -> false;
-        };
     }
 
     private ReaderUser requireReaderUser(String username) {
