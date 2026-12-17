@@ -216,7 +216,7 @@ export default function ForYouPage() {
               {refreshing ? "Refreshing…" : "Refresh feed"}
             </button>
             <Link
-              to="/preferences"
+              to="/settings#preferences"
               className="nexora-btn rounded-md px-4 py-2 font-mono text-xs font-medium"
             >
               Edit preferences

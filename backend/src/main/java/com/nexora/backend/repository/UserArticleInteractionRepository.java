@@ -5,6 +5,7 @@ import com.nexora.backend.entity.UserArticleInteraction;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -25,4 +26,8 @@ public interface UserArticleInteractionRepository extends JpaRepository<UserArti
             @Param("eventTypes") Collection<InteractionType> eventTypes,
             Pageable pageable
     );
+
+    @Modifying
+    @Query("DELETE FROM UserArticleInteraction i WHERE i.user.id = :userId")
+    void deleteByUserId(@Param("userId") Long userId);
 }

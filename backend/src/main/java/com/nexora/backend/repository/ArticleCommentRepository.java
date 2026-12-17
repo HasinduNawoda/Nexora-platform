@@ -3,8 +3,12 @@ package com.nexora.backend.repository;
 import com.nexora.backend.entity.ArticleComment;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface ArticleCommentRepository extends JpaRepository<ArticleComment, Long> {
@@ -13,4 +17,13 @@ public interface ArticleCommentRepository extends JpaRepository<ArticleComment, 
     Optional<ArticleComment> findByIdAndArticleId(Long id, Long articleId);
 
     long countByArticleId(Long articleId);
+
+    @EntityGraph(attributePaths = {"article"})
+    @Query("SELECT c FROM ArticleComment c " +
+            "WHERE c.readerUser.id = :userId AND c.article.status = com.nexora.backend.entity.ArticleStatus.PUBLISHED " +
+            "ORDER BY c.createdAt DESC")
+    Page<ArticleComment> findPublishedByReaderUserId(@Param("userId") Long userId, Pageable pageable);
+
+    @EntityGraph(attributePaths = {"article"})
+    List<ArticleComment> findByReaderUserId(Long userId);
 }

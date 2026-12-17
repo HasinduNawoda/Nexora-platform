@@ -15,6 +15,7 @@ interface HeaderProps {
   onSelectArticle: (article: Article) => void;
   /** Extra reset logic to run when the logo is clicked (e.g. clearing a search box), on top of the navigation to "/". Optional — the Link always navigates home regardless. */
   onLogoClick?: () => void;
+  showCategoryNav?: boolean;
 }
 
 export default function Header({
@@ -25,6 +26,7 @@ export default function Header({
   articles,
   onSelectArticle,
   onLogoClick,
+  showCategoryNav = true,
 }: HeaderProps) {
   const navigate = useNavigate();
   const { categories } = useCategories();
@@ -254,26 +256,28 @@ export default function Header({
         />
       </div>
 
-      <nav
-        aria-label="Categories"
-        className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 pb-3 sm:px-6"
-      >
-        {navTabs.map((cat) => (
-          <button
-            key={cat}
-            type="button"
-            aria-pressed={activeCategory === cat}
-            onClick={() => onCategoryChange(cat)}
-            className={`cursor-pointer whitespace-nowrap rounded-full px-3 py-1 font-mono text-xs font-medium uppercase tracking-wide transition-colors focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/35 ${
-              activeCategory === cat
-                ? "nexora-btn"
-                : "text-slate-500 hover:bg-slate-100"
-            }`}
-          >
-            {cat}
-          </button>
-        ))}
-      </nav>
+      {showCategoryNav && (
+        <nav
+          aria-label="Categories"
+          className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 pb-3 sm:px-6"
+        >
+          {navTabs.map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              aria-pressed={activeCategory === cat}
+              onClick={() => onCategoryChange(cat)}
+              className={`cursor-pointer whitespace-nowrap rounded-full px-3 py-1 font-mono text-xs font-medium uppercase tracking-wide transition-colors focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/35 ${
+                activeCategory === cat
+                  ? "nexora-btn"
+                  : "text-slate-500 hover:bg-slate-100"
+              }`}
+            >
+              {cat}
+            </button>
+          ))}
+        </nav>
+      )}
     </header>
   );
 }

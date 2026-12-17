@@ -32,6 +32,16 @@ public class UserPreference {
     @Column(nullable = false)
     private boolean onboardingCompleted = false;
 
+    @Column
+    private Boolean emaWidgetEnabled = Boolean.TRUE;
+
+    @Column
+    private Boolean highlightAskEnabled = Boolean.TRUE;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 16)
+    private ReadingFontSize readingFontSize = ReadingFontSize.STANDARD;
+
     @Column(nullable = false)
     private Instant updatedAt;
 
@@ -72,4 +82,15 @@ public class UserPreference {
 
     public List<Category> getPreferredCategories() { return preferredCategories; }
     public void setPreferredCategories(List<Category> preferredCategories) { this.preferredCategories = preferredCategories; }
+
+    public boolean isEmaWidgetEnabled() { return emaWidgetEnabled == null || emaWidgetEnabled; }
+    public void setEmaWidgetEnabled(Boolean emaWidgetEnabled) { this.emaWidgetEnabled = emaWidgetEnabled; }
+
+    public boolean isHighlightAskEnabled() { return highlightAskEnabled == null || highlightAskEnabled; }
+    public void setHighlightAskEnabled(Boolean highlightAskEnabled) { this.highlightAskEnabled = highlightAskEnabled; }
+
+    public ReadingFontSize getReadingFontSize() {
+        return readingFontSize != null ? readingFontSize : ReadingFontSize.STANDARD;
+    }
+    public void setReadingFontSize(ReadingFontSize readingFontSize) { this.readingFontSize = readingFontSize; }
 }

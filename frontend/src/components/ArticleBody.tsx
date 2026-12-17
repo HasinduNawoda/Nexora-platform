@@ -1,4 +1,5 @@
-import type { ContentBlock } from "../types";
+import type { ContentBlock, ReadingFontSize } from "../types";
+import { useReaderSettings } from "../lib/readerSettings";
 
 function isSafeMediaUrl(raw?: string): boolean {
   if (!raw) return false;
@@ -26,8 +27,22 @@ function isSafeYoutubeEmbedUrl(raw?: string): boolean {
   }
 }
 
+const HEADING_SIZE_CLASS: Record<ReadingFontSize, string> = {
+  COMPACT: "text-lg",
+  STANDARD: "text-xl",
+  LARGE: "text-2xl",
+};
+
+const PARAGRAPH_SIZE_CLASS: Record<ReadingFontSize, string> = {
+  COMPACT: "text-sm leading-relaxed",
+  STANDARD: "text-sm leading-relaxed sm:text-base",
+  LARGE: "text-base leading-loose sm:text-lg",
+};
+
 /** Renders the block-based article body: headings, paragraphs, images, video (upload or YouTube), and audio, in author order. */
 export default function ArticleBody({ blocks }: { blocks: ContentBlock[] }) {
+  const { readingFontSize } = useReaderSettings();
+
   if (!blocks || blocks.length === 0) {
     return <p className="text-sm text-slate-400 italic">No content yet.</p>;
   }
@@ -38,13 +53,13 @@ export default function ArticleBody({ blocks }: { blocks: ContentBlock[] }) {
         switch (block.type) {
           case "heading":
             return (
-              <h3 key={block.id} className="font-display text-xl font-bold text-[#0B0F1A]">
+              <h3 key={block.id} className={`font-display font-bold text-[#0B0F1A] ${HEADING_SIZE_CLASS[readingFontSize]}`}>
                 {block.text}
               </h3>
             );
           case "paragraph":
             return (
-              <p key={block.id} className="text-sm leading-relaxed text-slate-700 sm:text-base">
+              <p key={block.id} className={`text-slate-700 ${PARAGRAPH_SIZE_CLASS[readingFontSize]}`}>
                 {block.text}
               </p>
             );

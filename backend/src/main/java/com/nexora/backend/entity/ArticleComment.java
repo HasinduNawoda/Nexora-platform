@@ -8,7 +8,8 @@ import java.time.Instant;
 @Table(
         name = "article_comment",
         indexes = {
-                @Index(name = "idx_comment_article_created", columnList = "article_id, createdAt")
+                @Index(name = "idx_comment_article_created", columnList = "article_id, createdAt"),
+                @Index(name = "idx_comment_user_created", columnList = "user_id, createdAt")
         }
 )
 public class ArticleComment {

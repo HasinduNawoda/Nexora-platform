@@ -6,6 +6,7 @@ import HighlightAskPill from "./HighlightAskPill";
 import MarkdownText from "./MarkdownText";
 import { sendChatMessage } from "../../lib/chatApi";
 import { useAuthSession } from "../../lib/auth";
+import { useReaderSettings } from "../../lib/readerSettings";
 import { recordUserEvent } from "../../lib/userApi";
 import { useEma } from "../../lib/useEma";
 import type { ChatMessage, ChatSource } from "../../types";
@@ -82,6 +83,7 @@ export default function EmaChatWidget() {
     setMessages,
     resetConversation,
   } = useEma();
+  const readerSettings = useReaderSettings();
 
   const [isExpanded, setIsExpanded] = useState(false);
   const [viewport, setViewport] = useState(() => ({
@@ -362,7 +364,7 @@ export default function EmaChatWidget() {
     void sendMessage(input);
   };
 
-  if (isAdminRoute) {
+  if (isAdminRoute || !readerSettings.emaWidgetEnabled) {
     return null;
   }
 

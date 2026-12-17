@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { useReaderSettings } from "../../lib/readerSettings";
 import { useEma } from "../../lib/useEma";
 
 interface PillState {
@@ -23,9 +24,15 @@ export default function HighlightAskPill({
   containerRef: React.RefObject<HTMLElement | null>;
 }) {
   const { openWithQuote } = useEma();
+  const readerSettings = useReaderSettings();
   const [pill, setPill] = useState<PillState | null>(null);
+  const pillEnabled = readerSettings.emaWidgetEnabled && readerSettings.highlightAskEnabled;
 
   const readSelection = useCallback(() => {
+    if (!pillEnabled) {
+      setPill(null);
+      return;
+    }
     const container = containerRef.current;
     const selection = window.getSelection();
 
@@ -85,7 +92,7 @@ export default function HighlightAskPill({
       x: clampedX,
       y,
     });
-  }, [containerRef]);
+  }, [containerRef, pillEnabled]);
 
   useEffect(() => {
     let timer: number | null = null;
@@ -140,7 +147,7 @@ export default function HighlightAskPill({
 
   return (
     <AnimatePresence>
-      {pill && (
+      {pillEnabled && pill && (
         <div
           key="highlight-ask-ema-anchor"
           style={{ left: pill.x, top: pill.y }}

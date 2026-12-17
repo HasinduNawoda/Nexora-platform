@@ -274,3 +274,50 @@ export interface ReadingHistoryPage {
   totalPages: number;
   totalElements: number;
 }
+
+export interface LikedArticle {
+  id: number;
+  title: string;
+  slug: string;
+  excerpt: string;
+  author?: string | null;
+  date?: string | null;
+  readTime?: string | null;
+  views: number;
+  commentCount?: number;
+  imagePath?: string | null;
+  categories: string[];
+  likedAt?: string | null;
+}
+
+export interface UserLikesPage {
+  items: LikedArticle[];
+  page: number;
+  totalPages: number;
+  totalElements: number;
+}
+
+export interface UserCommentActivity {
+  id: number;
+  articleId: number;
+  articleTitle: string;
+  articleSlug: string;
+  body: string;
+  createdAt: string;
+}
+
+export interface UserCommentsPage {
+  items: UserCommentActivity[];
+  page: number;
+  totalPages: number;
+  totalElements: number;
+}
+
+export type ReadingFontSize = "COMPACT" | "STANDARD" | "LARGE";
+
+export interface FeedSettings {
+  emaWidgetEnabled: boolean;
+  highlightAskEnabled: boolean;
+  readingFontSize: ReadingFontSize;
+  dismissedCount: number;
+}
