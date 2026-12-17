@@ -118,6 +118,10 @@ export default {
       const forwardHeaders = new Headers(request.headers);
       forwardHeaders.delete("origin");
       forwardHeaders.delete("referer");
+      const clientIp = request.headers.get("cf-connecting-ip");
+      if (clientIp) {
+        forwardHeaders.set("x-forwarded-for", clientIp);
+      }
 
       const response = await fetch(backendUrl, {
         method: request.method,
