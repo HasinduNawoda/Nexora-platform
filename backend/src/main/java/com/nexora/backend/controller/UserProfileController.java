@@ -97,7 +97,10 @@ public class UserProfileController {
         body.put("message", "Password updated");
         if (freshToken != null && !freshToken.isBlank()) {
             AuthCookieUtils.addSessionCookie(httpRequest, httpResponse, freshToken, SecurityRoles.USER, forceSecureCookie);
-            body.put("token", freshToken);
+            String csrf = httpRequest.getHeader(AuthCookieUtils.CSRF_HEADER_NAME);
+            if (csrf == null || csrf.isBlank()) {
+                body.put("token", freshToken);
+            }
         }
         return ResponseEntity.ok(body);
     }

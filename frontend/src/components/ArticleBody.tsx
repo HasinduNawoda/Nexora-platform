@@ -4,7 +4,7 @@ import { useReaderSettings } from "../lib/readerSettings";
 function isSafeMediaUrl(raw?: string): boolean {
   if (!raw) return false;
   const trimmed = raw.trim();
-  if (trimmed.startsWith("/") || trimmed.startsWith("blob:")) return true;
+  if ((trimmed.startsWith("/") && !trimmed.startsWith("//")) || trimmed.startsWith("blob:")) return true;
   try {
     const parsed = new URL(trimmed);
     return parsed.protocol === "https:" || parsed.protocol === "http:";

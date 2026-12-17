@@ -129,6 +129,7 @@ export default {
         forwardHeaders.set("cf-connecting-ip", clientIp);
       } else {
         forwardHeaders.delete("cf-connecting-ip");
+        forwardHeaders.delete("x-forwarded-for");
       }
       if (env.ORIGIN_VERIFY_SECRET) {
         forwardHeaders.set("x-origin-verify", env.ORIGIN_VERIFY_SECRET);

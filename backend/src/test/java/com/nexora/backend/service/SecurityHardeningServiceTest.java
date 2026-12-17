@@ -7,6 +7,7 @@ import com.nexora.backend.repository.CategoryRepository;
 import com.nexora.backend.repository.NewsItemRepository;
 import com.nexora.backend.security.ClientIpUtils;
 import com.nexora.backend.security.JwtUtil;
+import com.nexora.backend.security.MediaValidationUtils;
 import com.nexora.backend.security.OriginVerifyFilter;
 import com.nexora.backend.security.SecurityRoles;
 import org.junit.jupiter.api.Test;
@@ -146,5 +147,42 @@ class SecurityHardeningServiceTest {
 
         assertThrows(IllegalStateException.class, () -> seeder.run());
         verify(adminRepo, never()).save(any());
+    }
+
+    @Test
+    void mediaValidationBlocksPixelFloodPngAndTrimsWebpTrailingBytes() throws Exception {
+        // Construct a PNG whose IHDR claims 50,000 x 50,000 pixels (would OOM a naive ImageIO.read)
+        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(img, "png", baos);
+        byte[] realPng = baos.toByteArray();
+
+        byte[] bombPng = realPng.clone();
+        // PNG IHDR width is bytes 16..19, height is bytes 20..23 (big-endian)
+        bombPng[16] = 0x00; bombPng[17] = 0x00; bombPng[18] = (byte) 0xC3; bombPng[19] = 0x50; // 50000
+        bombPng[20] = 0x00; bombPng[21] = 0x00; bombPng[22] = (byte) 0xC3; bombPng[23] = 0x50; // 50000
+        assertNull(MediaValidationUtils.sanitizeImageForStorage(bombPng, "image/png"));
+
+        assertNotNull(MediaValidationUtils.sanitizeImageForStorage(realPng, "image/png"));
+
+        // Construct a minimal VP8L WebP (1x1) with trailing junk bytes; sanitizer must trim to exact RIFF size
+        byte[] validWebpWithJunk = new byte[36];
+        System.arraycopy("RIFF".getBytes(), 0, validWebpWithJunk, 0, 4);
+        validWebpWithJunk[4] = 20; // RIFF payload size = 20 -> exact length = 28
+        System.arraycopy("WEBP".getBytes(), 0, validWebpWithJunk, 8, 4);
+        System.arraycopy("VP8L".getBytes(), 0, validWebpWithJunk, 12, 4);
+        validWebpWithJunk[16] = 8; // VP8L chunk size
+        validWebpWithJunk[20] = 0x2F; // VP8L signature byte (0x2F) -> width-1=0, height-1=0 (1x1)
+        System.arraycopy("<script>".getBytes(), 0, validWebpWithJunk, 28, 8);
+
+        byte[] sanitizedWebp = MediaValidationUtils.sanitizeImageForStorage(validWebpWithJunk, "image/webp");
+        assertNotNull(sanitizedWebp);
+        assertEquals(28, sanitizedWebp.length);
+
+        // Oversized WebP dimensions (width = 16384 via VP8L 14-bit width-1 = 16383) must be rejected
+        byte[] bombWebp = validWebpWithJunk.clone();
+        bombWebp[21] = (byte) 0xFF;
+        bombWebp[22] = 0x3F; // lower 14 bits = 0x3FFF -> width = 16384 > 4096
+        assertNull(MediaValidationUtils.sanitizeImageForStorage(bombWebp, "image/webp"));
     }
 }

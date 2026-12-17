@@ -111,6 +111,9 @@ public class AuthController {
                     ? jwtUtil.generateToken(adminOpt.get().getUsername(), SecurityRoles.ADMIN)
                     : jwtUtil.generateToken(adminOpt.get().getUsername(), SecurityRoles.ADMIN, tv);
             AuthCookieUtils.addSessionCookie(httpRequest, httpResponse, token, SecurityRoles.ADMIN, forceSecureCookie);
+            if (isBrowserCookieFlow(httpRequest)) {
+                return ResponseEntity.ok(Map.of("authenticated", true));
+            }
             return ResponseEntity.ok(new LoginResponse(token));
         }
 
@@ -174,6 +177,9 @@ public class AuthController {
                     ? jwtUtil.generateToken(saved.getUsername(), SecurityRoles.USER)
                     : jwtUtil.generateToken(saved.getUsername(), SecurityRoles.USER, saved.getTokenVersion());
             AuthCookieUtils.addSessionCookie(httpRequest, httpResponse, token, SecurityRoles.USER, forceSecureCookie);
+            if (isBrowserCookieFlow(httpRequest)) {
+                return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("authenticated", true));
+            }
             return ResponseEntity.status(HttpStatus.CREATED).body(new LoginResponse(token));
         } catch (DataIntegrityViolationException ex) {
             return ResponseEntity.status(HttpStatus.CONFLICT)
@@ -219,6 +225,9 @@ public class AuthController {
                     ? jwtUtil.generateToken(user.getUsername(), SecurityRoles.USER)
                     : jwtUtil.generateToken(user.getUsername(), SecurityRoles.USER, tv);
             AuthCookieUtils.addSessionCookie(httpRequest, httpResponse, token, SecurityRoles.USER, forceSecureCookie);
+            if (isBrowserCookieFlow(httpRequest)) {
+                return ResponseEntity.ok(Map.of("authenticated", true));
+            }
             return ResponseEntity.ok(new LoginResponse(token));
         }
 
@@ -267,5 +276,10 @@ public class AuthController {
                     });
         }
         return ResponseEntity.ok(body);
+    }
+
+    private boolean isBrowserCookieFlow(HttpServletRequest request) {
+        String csrf = request.getHeader(AuthCookieUtils.CSRF_HEADER_NAME);
+        return csrf != null && !csrf.isBlank();
     }
 }
