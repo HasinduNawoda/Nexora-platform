@@ -107,15 +107,13 @@ export default function Header({
                 aria-haspopup="menu"
                 aria-label="Open profile menu"
                 title={`@${session.username}`}
-                className="nexora-ring-avatar flex h-9 w-9 cursor-pointer items-center justify-center rounded-full p-[2px] shadow-sm transition-transform hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]/40"
+                className="flex h-9 w-9 cursor-pointer items-center justify-center overflow-hidden rounded-full bg-white shadow-sm transition-transform hover:scale-105 focus:outline-none"
               >
-                <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-white">
-                  <img
-                    src={avatarSrc}
-                    alt={`${session.username} profile`}
-                    className="h-full w-full object-cover"
-                  />
-                </span>
+                <img
+                  src={avatarSrc}
+                  alt={`${session.username} profile`}
+                  className="h-full w-full object-cover"
+                />
               </button>
 
               {menuOpen && (
@@ -126,14 +124,12 @@ export default function Header({
                 >
                   {/* Non-clickable user identity block */}
                   <div className="flex cursor-default select-text items-center gap-3 border-b border-slate-100 px-4 py-3">
-                    <div className="nexora-ring-avatar h-9 w-9 shrink-0 rounded-full p-[1.5px]">
-                      <div className="h-full w-full overflow-hidden rounded-full bg-white">
-                        <img
-                          src={avatarSrc}
-                          alt={`${session.username} avatar`}
-                          className="h-full w-full object-cover"
-                        />
-                      </div>
+                    <div className="h-9 w-9 shrink-0 overflow-hidden rounded-full bg-white">
+                      <img
+                        src={avatarSrc}
+                        alt={`${session.username} avatar`}
+                        className="h-full w-full object-cover"
+                      />
                     </div>
                     <div className="min-w-0">
                       <p className="truncate font-display text-sm font-semibold text-[#0B0F1A]">

@@ -258,7 +258,11 @@ public class UserPersonalizationService {
     private BookmarkedArticleResponse toBookmarkedResponse(UserArticleState state) {
         Article a = state.getArticle();
         List<String> categoryNames = a.getCategories() != null
-                ? a.getCategories().stream().map(Category::getName).toList()
+                ? a.getCategories().stream()
+                        .map(Category::getName)
+                        .filter(name -> name != null && !name.isBlank())
+                        .distinct()
+                        .toList()
                 : List.of();
         return new BookmarkedArticleResponse(
                 a.getId(),

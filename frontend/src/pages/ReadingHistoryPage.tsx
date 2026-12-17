@@ -110,12 +110,6 @@ export default function ReadingHistoryPage() {
               Stories you have opened, completed, liked, or commented on ({totalElements} total).
             </p>
           </div>
-          <Link
-            to="/for-you"
-            className="nexora-border-pill rounded-md px-3.5 py-2 font-mono text-xs font-medium text-slate-700"
-          >
-            ← Back to For You
-          </Link>
         </div>
 
         {loading ? (
@@ -216,13 +210,6 @@ export default function ReadingHistoryPage() {
                         </div>
                       </div>
                     </div>
-
-                    <Link
-                      to={`/articles/${item.slug}`}
-                      className="nexora-border-pill shrink-0 self-start rounded-md px-3.5 py-1.5 font-mono text-xs font-medium text-[#0B0F1A] sm:self-center"
-                    >
-                      Read again →
-                    </Link>
                   </article>
                 );
               })}

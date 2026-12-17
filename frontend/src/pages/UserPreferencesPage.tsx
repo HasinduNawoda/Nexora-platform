@@ -122,14 +122,6 @@ export default function UserPreferencesPage() {
               Choose the topics and characteristics used to rank your For You feed.
             </p>
           </div>
-          {!isOnboarding && (
-            <Link
-              to="/for-you"
-              className="nexora-border-pill rounded-md px-3.5 py-2 font-mono text-xs font-medium text-slate-700"
-            >
-              ← Back to For You
-            </Link>
-          )}
         </div>
 
         {loading ? (

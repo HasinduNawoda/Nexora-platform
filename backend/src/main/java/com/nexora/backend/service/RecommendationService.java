@@ -336,7 +336,11 @@ public class RecommendationService {
 
     private static List<String> extractCategoryNames(Article a) {
         if (a.getCategories() == null) return List.of();
-        return a.getCategories().stream().map(Category::getName).toList();
+        return a.getCategories().stream()
+                .map(Category::getName)
+                .filter(name -> name != null && !name.isBlank())
+                .distinct()
+                .toList();
     }
 
     private static String inferDepthFromReadTime(String readTime) {

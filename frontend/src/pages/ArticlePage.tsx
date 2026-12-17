@@ -45,10 +45,10 @@ export default function ArticlePage() {
 
   useEffect(() => {
     if (loading) {
-      document.title = "Loading… — Nexora";
+      document.title = "Loadingâ€¦ â€” Nexora";
       return;
     }
-    document.title = article ? `${article.metaTitle || article.title} — Nexora` : "Article not found — Nexora";
+    document.title = article ? `${article.metaTitle || article.title} â€” Nexora` : "Article not found â€” Nexora";
   }, [article, loading]);
 
   const { setActiveArticle } = useEma();
@@ -319,12 +319,6 @@ export default function ArticlePage() {
           <p className="mt-2 text-sm text-slate-500">
             It may have been unpublished or the link is out of date.
           </p>
-          <Link
-            to="/"
-            className="mt-6 inline-block rounded-md bg-[#0B0F1A] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#1a2238]"
-          >
-            Back to homepage
-          </Link>
         </main>
         <Footer />
       </div>
@@ -378,13 +372,13 @@ export default function ArticlePage() {
         <div className="mb-8 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-6 font-mono text-xs text-slate-400">
           <div className="flex flex-wrap items-center gap-3">
           {article.author && <span className="text-slate-600">{article.author}</span>}
-          {article.author && <span aria-hidden="true">·</span>}
+          {article.author && <span aria-hidden="true">Â·</span>}
           <span>{article.date}</span>
-          <span aria-hidden="true">·</span>
+          <span aria-hidden="true">Â·</span>
           <span>{article.readTime} read</span>
-          <span aria-hidden="true">·</span>
+          <span aria-hidden="true">Â·</span>
           <span>{article.views} views</span>
-          <span aria-hidden="true">·</span>
+          <span aria-hidden="true">Â·</span>
           <a href="#comments" className="transition-colors hover:text-slate-700">
             {commentTotal ?? article.commentCount ?? 0}{" "}
             {(commentTotal ?? article.commentCount ?? 0) === 1 ? "comment" : "comments"}
@@ -404,7 +398,7 @@ export default function ArticlePage() {
                     : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
                 }`}
               >
-                {liked ? "♥ Liked" : "♡ Like"}
+                {liked ? "â™¥ Liked" : "â™¡ Like"}
               </button>
               <button
                 type="button"
@@ -417,7 +411,7 @@ export default function ArticlePage() {
                     : "nexora-border-pill text-slate-600"
                 }`}
               >
-                {bookmarked ? "★ Saved" : "☆ Save"}
+                {bookmarked ? "â˜… Saved" : "â˜† Save"}
               </button>
             </div>
           )}
@@ -514,7 +508,7 @@ export default function ArticlePage() {
                           </span>
                         )}
                         <span className="text-slate-300" aria-hidden="true">
-                          ·
+                          Â·
                         </span>
                         <time dateTime={c.createdAt} className="text-slate-400">
                           {new Date(c.createdAt).toLocaleDateString(undefined, {

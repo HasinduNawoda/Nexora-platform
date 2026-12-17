@@ -192,12 +192,6 @@ export default function UserRegister() {
             </Link>
           </div>
         </div>
-
-        <div className="mt-5 text-center font-mono text-xs text-slate-400">
-          <Link to="/" className="hover:text-[#0B0F1A]">
-            ← Back to public feed
-          </Link>
-        </div>
       </div>
     </div>
   );

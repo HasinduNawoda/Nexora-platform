@@ -34,7 +34,8 @@ export function primaryCategory(categories: string[]): string {
   return categories[0] ?? "Uncategorized";
 }
 
-/** Names to render as tags — "Uncategorized" as a single pseudo-tag when the list is empty. */
+/** Names to render as tags — deduplicated, or "Uncategorized" as a single pseudo-tag when the list is empty. */
 export function displayCategories(categories: string[]): string[] {
-  return categories.length ? categories : ["Uncategorized"];
+  const unique = Array.from(new Set(categories.map((c) => c.trim()).filter(Boolean)));
+  return unique.length ? unique : ["Uncategorized"];
 }

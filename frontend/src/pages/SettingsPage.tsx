@@ -184,12 +184,6 @@ export default function SettingsPage() {
               Customize your profile icon, contact email, and personalization preferences.
             </p>
           </div>
-          <Link
-            to="/for-you"
-            className="nexora-border-pill rounded-md px-3.5 py-2 font-mono text-xs font-medium text-slate-700"
-          >
-            ← Back to For You
-          </Link>
         </div>
 
         {loading ? (
@@ -208,14 +202,12 @@ export default function SettingsPage() {
               </p>
 
               <div className="mt-5 flex flex-wrap items-center gap-5">
-                <div className="nexora-ring-avatar h-20 w-20 shrink-0 rounded-full p-[3px] shadow-md">
-                  <div className="h-full w-full overflow-hidden rounded-full bg-white">
-                    <img
-                      src={avatarSrc}
-                      alt="Profile preview"
-                      className="h-full w-full object-cover"
-                    />
-                  </div>
+                <div className="h-20 w-20 shrink-0 overflow-hidden rounded-full bg-white shadow-sm">
+                  <img
+                    src={avatarSrc}
+                    alt="Profile preview"
+                    className="h-full w-full object-cover"
+                  />
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3">

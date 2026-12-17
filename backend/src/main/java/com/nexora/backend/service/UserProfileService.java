@@ -291,7 +291,11 @@ public class UserProfileService {
 
         private ReadingHistoryItemResponse toResponse() {
             List<String> categoryNames = article.getCategories() != null
-                    ? article.getCategories().stream().map(Category::getName).toList()
+                    ? article.getCategories().stream()
+                            .map(Category::getName)
+                            .filter(name -> name != null && !name.isBlank())
+                            .distinct()
+                            .toList()
                     : List.of();
             return new ReadingHistoryItemResponse(
                     article.getId(),

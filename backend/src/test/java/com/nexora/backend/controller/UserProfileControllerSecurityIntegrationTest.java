@@ -168,7 +168,7 @@ class UserProfileControllerSecurityIntegrationTest {
         article.setReadTime("6 min");
         article.setViews(120L);
         article.setCommentCount(3L);
-        article.setCategories(List.of(ai));
+        article.setCategories(List.of(ai, ai, ai));
 
         UserArticleInteraction complete = new UserArticleInteraction();
         complete.setUser(alice);
@@ -194,6 +194,7 @@ class UserProfileControllerSecurityIntegrationTest {
                 .andExpect(jsonPath("$.items[0].slug").value("scaling-rag-pipelines"))
                 .andExpect(jsonPath("$.items[0].completed").value(true))
                 .andExpect(jsonPath("$.items[0].scrollPercent").value(96))
-                .andExpect(jsonPath("$.items[0].commentCount").value(3));
+                .andExpect(jsonPath("$.items[0].commentCount").value(3))
+                .andExpect(jsonPath("$.items[0].categories", hasSize(1)));
     }
 }
