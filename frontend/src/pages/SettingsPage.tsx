@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
-import { setAuthToken } from "../lib/api";
 import PreferencesEditor from "../components/PreferencesEditor";
 import SettingsActivitySection from "../components/SettingsActivitySection";
 import SettingsDangerSection from "../components/SettingsDangerSection";
@@ -247,9 +246,6 @@ export default function SettingsPage() {
     setChangingPassword(true);
     try {
       const res = await changeUserPassword({ currentPassword, newPassword });
-      if (res.token) {
-        setAuthToken(res.token);
-      }
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");

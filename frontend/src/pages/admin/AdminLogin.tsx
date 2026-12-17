@@ -1,11 +1,7 @@
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import Logo from "../../components/Logo";
-import { api, setAuthToken } from "../../lib/api";
-
-interface LoginResponse {
-  token: string;
-}
+import { loginAdmin } from "../../lib/auth";
 
 function extractLoginError(err: unknown): string {
   if (err instanceof Error && err.message) {
@@ -43,12 +39,7 @@ export default function AdminLogin() {
     setLoading(true);
 
     try {
-      const { token } = await api.post<LoginResponse>("/auth/login", {
-        username: username.trim(),
-        password,
-        website,
-      });
-      setAuthToken(token);
+      await loginAdmin(username, password, website);
       navigate("/admin");
     } catch (err) {
       setError(extractLoginError(err));

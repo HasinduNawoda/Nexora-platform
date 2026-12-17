@@ -46,9 +46,27 @@ public class JwtFilter extends OncePerRequestFilter {
                                     @NonNull FilterChain filterChain) throws ServletException, IOException {
 
         String authHeader = request.getHeader("Authorization");
+        String token = null;
+        boolean usedCookieAuth = false;
 
         if (authHeader != null && authHeader.startsWith("Bearer ")) {
-            String token = authHeader.substring(7);
+            token = authHeader.substring(7).trim();
+        } else {
+            token = AuthCookieUtils.extractCookieToken(request);
+            usedCookieAuth = token != null;
+        }
+
+        if (token != null && !token.isBlank()) {
+            if (usedCookieAuth && isUnsafeMethod(request.getMethod())) {
+                String csrfHeader = request.getHeader(AuthCookieUtils.CSRF_HEADER_NAME);
+                if (csrfHeader == null || csrfHeader.isBlank()) {
+                    SecurityContextHolder.clearContext();
+                    response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                    response.setContentType("application/json");
+                    response.getWriter().write("{\"error\":\"Missing CSRF protection header\"}");
+                    return;
+                }
+            }
             try {
                 if (!tokenRevocationService.isRevoked(token) && jwtUtil.isTokenValid(token)) {
                     String username = jwtUtil.extractUsername(token);
@@ -72,6 +90,13 @@ public class JwtFilter extends OncePerRequestFilter {
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    private boolean isUnsafeMethod(String method) {
+        return "POST".equalsIgnoreCase(method)
+                || "PUT".equalsIgnoreCase(method)
+                || "PATCH".equalsIgnoreCase(method)
+                || "DELETE".equalsIgnoreCase(method);
     }
 
     private boolean isTokenVersionActive(String username, String role, String token) {

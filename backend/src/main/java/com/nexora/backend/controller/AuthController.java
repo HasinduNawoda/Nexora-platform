@@ -8,12 +8,14 @@ import com.nexora.backend.entity.UserPreference;
 import com.nexora.backend.repository.AdminRepository;
 import com.nexora.backend.repository.ReaderUserRepository;
 import com.nexora.backend.repository.UserPreferenceRepository;
+import com.nexora.backend.security.AuthCookieUtils;
 import com.nexora.backend.security.ClientIpUtils;
 import com.nexora.backend.security.JwtUtil;
 import com.nexora.backend.security.SecurityRoles;
 import com.nexora.backend.security.TokenRevocationService;
 import com.nexora.backend.service.LoginSecurityService;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -52,6 +54,7 @@ public class AuthController {
     private final TokenRevocationService tokenRevocationService;
     private final LoginSecurityService loginSecurityService;
     private final boolean trustProxyHeaders;
+    private final boolean forceSecureCookie;
 
     public AuthController(
             AdminRepository adminRepository,
@@ -61,7 +64,8 @@ public class AuthController {
             JwtUtil jwtUtil,
             TokenRevocationService tokenRevocationService,
             LoginSecurityService loginSecurityService,
-            @Value("${chat.trust-proxy-headers:false}") boolean trustProxyHeaders) {
+            @Value("${chat.trust-proxy-headers:false}") boolean trustProxyHeaders,
+            @Value("${security.cookie-secure:false}") boolean forceSecureCookie) {
         this.adminRepository = adminRepository;
         this.readerUserRepository = readerUserRepository;
         this.userPreferenceRepository = userPreferenceRepository;
@@ -70,12 +74,14 @@ public class AuthController {
         this.tokenRevocationService = tokenRevocationService;
         this.loginSecurityService = loginSecurityService;
         this.trustProxyHeaders = trustProxyHeaders;
+        this.forceSecureCookie = forceSecureCookie;
     }
 
     @PostMapping("/login")
     public ResponseEntity<?> login(
             @Valid @RequestBody LoginRequest request,
-            HttpServletRequest httpRequest) {
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
         String clientIp = ClientIpUtils.resolve(httpRequest, trustProxyHeaders);
         String username = request.getUsername().trim();
 
@@ -104,6 +110,7 @@ public class AuthController {
             String token = tv == 0
                     ? jwtUtil.generateToken(adminOpt.get().getUsername(), SecurityRoles.ADMIN)
                     : jwtUtil.generateToken(adminOpt.get().getUsername(), SecurityRoles.ADMIN, tv);
+            AuthCookieUtils.addSessionCookie(httpRequest, httpResponse, token, SecurityRoles.ADMIN, forceSecureCookie);
             return ResponseEntity.ok(new LoginResponse(token));
         }
 
@@ -116,7 +123,8 @@ public class AuthController {
     @Transactional
     public ResponseEntity<?> register(
             @Valid @RequestBody RegisterRequest request,
-            HttpServletRequest httpRequest) {
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
         String clientIp = ClientIpUtils.resolve(httpRequest, trustProxyHeaders);
         String username = request.getUsername().trim();
         String normalized = username.toLowerCase(Locale.ROOT);
@@ -165,6 +173,7 @@ public class AuthController {
             String token = saved.getTokenVersion() == 0
                     ? jwtUtil.generateToken(saved.getUsername(), SecurityRoles.USER)
                     : jwtUtil.generateToken(saved.getUsername(), SecurityRoles.USER, saved.getTokenVersion());
+            AuthCookieUtils.addSessionCookie(httpRequest, httpResponse, token, SecurityRoles.USER, forceSecureCookie);
             return ResponseEntity.status(HttpStatus.CREATED).body(new LoginResponse(token));
         } catch (DataIntegrityViolationException ex) {
             return ResponseEntity.status(HttpStatus.CONFLICT)
@@ -176,7 +185,8 @@ public class AuthController {
     @Transactional
     public ResponseEntity<?> userLogin(
             @Valid @RequestBody LoginRequest request,
-            HttpServletRequest httpRequest) {
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
         String clientIp = ClientIpUtils.resolve(httpRequest, trustProxyHeaders);
         String username = request.getUsername().trim();
         String normalized = username.toLowerCase(Locale.ROOT);
@@ -208,6 +218,7 @@ public class AuthController {
             String token = tv == 0
                     ? jwtUtil.generateToken(user.getUsername(), SecurityRoles.USER)
                     : jwtUtil.generateToken(user.getUsername(), SecurityRoles.USER, tv);
+            AuthCookieUtils.addSessionCookie(httpRequest, httpResponse, token, SecurityRoles.USER, forceSecureCookie);
             return ResponseEntity.ok(new LoginResponse(token));
         }
 
@@ -217,10 +228,9 @@ public class AuthController {
     }
 
     @PostMapping("/logout")
-    public ResponseEntity<Void> logout(HttpServletRequest httpRequest) {
-        String authHeader = httpRequest.getHeader("Authorization");
-        if (authHeader != null && authHeader.startsWith("Bearer ")) {
-            String token = authHeader.substring(7);
+    public ResponseEntity<Void> logout(HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
+        String token = AuthCookieUtils.extractBearerOrCookieToken(httpRequest);
+        if (token != null && !token.isBlank()) {
             long expMs = 0L;
             try {
                 expMs = jwtUtil.extractExpirationMillis(token);
@@ -229,6 +239,7 @@ public class AuthController {
             }
             tokenRevocationService.revoke(token, expMs);
         }
+        AuthCookieUtils.clearSessionCookie(httpRequest, httpResponse, forceSecureCookie);
         return ResponseEntity.noContent().build();
     }
 

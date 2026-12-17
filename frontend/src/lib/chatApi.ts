@@ -22,7 +22,11 @@ export async function sendChatMessage(
 ): Promise<ChatResponse> {
   const res = await fetch(`${API_URL}/chat`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Nexora-CSRF": "1",
+    },
     body: JSON.stringify(payload),
     signal,
   });

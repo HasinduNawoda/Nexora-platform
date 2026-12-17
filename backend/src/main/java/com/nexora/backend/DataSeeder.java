@@ -36,6 +36,9 @@ public class DataSeeder implements CommandLineRunner {
     @Override
     public void run(String... args) {
         if (adminRepository.findByUsername(defaultUsername).isEmpty()) {
+            if (defaultPassword == null || defaultPassword.isBlank()) {
+                throw new IllegalStateException("ADMIN_PASSWORD must be configured before seeding the initial admin account.");
+            }
             Admin admin = new Admin();
             admin.setUsername(defaultUsername);
             admin.setPasswordHash(passwordEncoder.encode(defaultPassword));

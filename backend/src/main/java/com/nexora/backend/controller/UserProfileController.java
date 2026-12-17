@@ -9,13 +9,16 @@ import com.nexora.backend.dto.UpdateUserProfileRequest;
 import com.nexora.backend.dto.UserCommentsPageResponse;
 import com.nexora.backend.dto.UserLikesPageResponse;
 import com.nexora.backend.dto.UserProfileResponse;
+import com.nexora.backend.security.AuthCookieUtils;
 import com.nexora.backend.security.JwtUtil;
 import com.nexora.backend.security.SecurityRoles;
 import com.nexora.backend.security.TokenRevocationService;
 import com.nexora.backend.service.UserProfileRateLimiter;
 import com.nexora.backend.service.UserProfileService;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -39,16 +42,19 @@ public class UserProfileController {
     private final UserProfileRateLimiter rateLimiter;
     private final JwtUtil jwtUtil;
     private final TokenRevocationService tokenRevocationService;
+    private final boolean forceSecureCookie;
 
     public UserProfileController(
             UserProfileService userProfileService,
             UserProfileRateLimiter rateLimiter,
             JwtUtil jwtUtil,
-            TokenRevocationService tokenRevocationService) {
+            TokenRevocationService tokenRevocationService,
+            @Value("${security.cookie-secure:false}") boolean forceSecureCookie) {
         this.userProfileService = userProfileService;
         this.rateLimiter = rateLimiter;
         this.jwtUtil = jwtUtil;
         this.tokenRevocationService = tokenRevocationService;
+        this.forceSecureCookie = forceSecureCookie;
     }
 
     @GetMapping("/profile")
@@ -80,15 +86,17 @@ public class UserProfileController {
     public ResponseEntity<Map<String, String>> changePassword(
             Authentication authentication,
             @Valid @RequestBody ChangePasswordRequest request,
-            HttpServletRequest httpRequest) {
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
         rateLimiter.checkPasswordActionAllowed(authentication.getName());
         int nextVersion = userProfileService.changePassword(authentication.getName(), request);
-        revokeCurrentBearerToken(httpRequest);
+        revokeCurrentBearerOrCookieToken(httpRequest);
 
         String freshToken = jwtUtil.generateToken(authentication.getName(), SecurityRoles.USER, nextVersion);
         Map<String, String> body = new LinkedHashMap<>();
         body.put("message", "Password updated");
         if (freshToken != null && !freshToken.isBlank()) {
+            AuthCookieUtils.addSessionCookie(httpRequest, httpResponse, freshToken, SecurityRoles.USER, forceSecureCookie);
             body.put("token", freshToken);
         }
         return ResponseEntity.ok(body);
@@ -140,17 +148,18 @@ public class UserProfileController {
     public ResponseEntity<Map<String, String>> deleteAccount(
             Authentication authentication,
             @Valid @RequestBody DeleteAccountRequest request,
-            HttpServletRequest httpRequest) {
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
         rateLimiter.checkPasswordActionAllowed(authentication.getName());
         userProfileService.deleteAccount(authentication.getName(), request.getPassword());
-        revokeCurrentBearerToken(httpRequest);
+        revokeCurrentBearerOrCookieToken(httpRequest);
+        AuthCookieUtils.clearSessionCookie(httpRequest, httpResponse, forceSecureCookie);
         return ResponseEntity.ok(Map.of("message", "Account deleted"));
     }
 
-    private void revokeCurrentBearerToken(HttpServletRequest httpRequest) {
-        String authHeader = httpRequest.getHeader("Authorization");
-        if (authHeader != null && authHeader.startsWith("Bearer ")) {
-            String token = authHeader.substring(7);
+    private void revokeCurrentBearerOrCookieToken(HttpServletRequest httpRequest) {
+        String token = AuthCookieUtils.extractBearerOrCookieToken(httpRequest);
+        if (token != null && !token.isBlank()) {
             long expMs = 0L;
             try {
                 expMs = jwtUtil.extractExpirationMillis(token);

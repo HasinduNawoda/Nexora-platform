@@ -33,6 +33,7 @@ import org.springframework.stereotype.Service;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.*;
 import java.util.regex.Pattern;
@@ -120,7 +121,12 @@ public class GmailService {
         boolean stateExpired = conn != null
                 && conn.getOauthStateCreatedAt() != null
                 && Instant.now().isAfter(conn.getOauthStateCreatedAt().plusSeconds(OAUTH_STATE_TTL_SECONDS));
-        if (conn == null || conn.getOauthState() == null || !conn.getOauthState().equals(state) || stateExpired) {
+        boolean stateMatches = conn != null
+                && conn.getOauthState() != null
+                && MessageDigest.isEqual(
+                        conn.getOauthState().getBytes(StandardCharsets.UTF_8),
+                        state.getBytes(StandardCharsets.UTF_8));
+        if (!stateMatches || stateExpired) {
             return false;
         }
 

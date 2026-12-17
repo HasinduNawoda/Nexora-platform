@@ -141,10 +141,9 @@ public class UserProfileService {
     @Transactional
     public UserProfileResponse uploadAvatar(String username, MultipartFile file) {
         ReaderUser user = requireReaderUser(username);
-        validateAvatarFile(file);
-
         String normalizedType = MediaValidationUtils.normalizeMimeType(file.getContentType());
-        String storedUrl = resolveStoredAvatarUrl(file, normalizedType);
+        byte[] sanitizedBytes = validateAndSanitizeAvatarFile(file, normalizedType);
+        String storedUrl = resolveStoredAvatarUrl(file, sanitizedBytes, normalizedType);
         user.setAvatarUrl(storedUrl);
         ReaderUser saved = readerUserRepository.save(user);
         return toProfileResponse(saved);
@@ -365,10 +364,22 @@ public class UserProfileService {
         readerUserRepository.delete(user);
     }
 
-    private String resolveStoredAvatarUrl(MultipartFile file, String mimeType) {
+    private String resolveStoredAvatarUrl(MultipartFile originalFile, byte[] sanitizedBytes, String mimeType) {
         if (cloudinaryConfigured) {
             try {
-                String uploaded = cloudinaryService.uploadFile(file);
+                MultipartFile uploadTarget = new MultipartFile() {
+                    @Override public String getName() { return originalFile.getName(); }
+                    @Override public String getOriginalFilename() { return originalFile.getOriginalFilename(); }
+                    @Override public String getContentType() { return mimeType; }
+                    @Override public boolean isEmpty() { return sanitizedBytes.length == 0; }
+                    @Override public long getSize() { return sanitizedBytes.length; }
+                    @Override public byte[] getBytes() { return sanitizedBytes.clone(); }
+                    @Override public java.io.InputStream getInputStream() { return new java.io.ByteArrayInputStream(sanitizedBytes); }
+                    @Override public void transferTo(java.io.File dest) throws IOException {
+                        java.nio.file.Files.write(dest.toPath(), sanitizedBytes);
+                    }
+                };
+                String uploaded = cloudinaryService.uploadFile(uploadTarget);
                 if (uploaded != null && uploaded.startsWith("https://")) {
                     return uploaded;
                 }
@@ -377,28 +388,22 @@ public class UserProfileService {
             }
         }
 
-        try {
-            byte[] bytes = file.getBytes();
-            if (bytes.length > MAX_DB_FALLBACK_AVATAR_BYTES) {
-                throw new ResponseStatusException(
-                        HttpStatus.BAD_REQUEST,
-                        "Avatar image is too large (max 512 KB when CDN storage is disabled)"
-                );
-            }
-            return "data:" + mimeType + ";base64," + Base64.getEncoder().encodeToString(bytes);
-        } catch (IOException ex) {
-            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Could not process avatar image");
+        if (sanitizedBytes.length > MAX_DB_FALLBACK_AVATAR_BYTES) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Avatar image is too large (max 512 KB when CDN storage is disabled)"
+            );
         }
+        return "data:" + mimeType + ";base64," + Base64.getEncoder().encodeToString(sanitizedBytes);
     }
 
-    private void validateAvatarFile(MultipartFile file) {
+    private byte[] validateAndSanitizeAvatarFile(MultipartFile file, String contentType) {
         if (file == null || file.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Image file is required");
         }
         if (file.getSize() > MAX_AVATAR_BYTES) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Avatar image must be 2 MB or smaller");
         }
-        String contentType = MediaValidationUtils.normalizeMimeType(file.getContentType());
         if (!ALLOWED_AVATAR_TYPES.contains(contentType)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only PNG, JPEG, WEBP, or GIF images are allowed");
         }
@@ -407,9 +412,11 @@ public class UserProfileService {
         }
         try {
             byte[] bytes = file.getBytes();
-            if (!MediaValidationUtils.hasValidImageSignature(bytes, contentType)) {
+            byte[] sanitized = MediaValidationUtils.sanitizeImageForStorage(bytes, contentType);
+            if (sanitized == null) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid image file content");
             }
+            return sanitized;
         } catch (IOException ex) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Could not read image upload");
         }

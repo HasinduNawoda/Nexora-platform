@@ -47,7 +47,8 @@ def test_feature_extraction_detects_deep_research_video_and_blocks():
     assert features.estimated_read_minutes == 9
 
 
-def test_embed_and_recommend_prioritizes_matching_characteristics_and_diversity():
+def test_embed_and_recommend_prioritizes_matching_characteristics_and_diversity(monkeypatch):
+    monkeypatch.setenv("ML_INTERNAL_TOKEN", "test-ml-internal-secret")
     backend = get_embedding_backend()
     ai_emb = backend.embed("Categories: AI. Transformer inference quantization benchmarks")
     sec_emb = backend.embed("Categories: Security. Zero-day CVE patch verification")
@@ -56,6 +57,7 @@ def test_embed_and_recommend_prioritizes_matching_characteristics_and_diversity(
     now_iso = datetime.now(timezone.utc).date().isoformat()
     resp = client.post(
         "/internal/recommend",
+        headers={"X-Internal-Token": "test-ml-internal-secret"},
         json={
             "user_profile": {
                 "preferred_categories": ["AI", "Security"],
@@ -136,8 +138,8 @@ def test_internal_token_guard_when_configured(monkeypatch):
     assert len(auth.json()["embedding"]) == EMBEDDING_DIM
 
 
-def test_internal_token_guard_fails_closed_when_required_and_unset(monkeypatch):
+def test_internal_token_guard_fails_closed_by_default_when_unset(monkeypatch):
     monkeypatch.delenv("ML_INTERNAL_TOKEN", raising=False)
-    monkeypatch.setenv("NEXORA_REQUIRE_INTERNAL_TOKEN", "true")
+    monkeypatch.delenv("NEXORA_REQUIRE_INTERNAL_TOKEN", raising=False)
     resp = client.post("/internal/embed-query", json={"text": "ai security"})
     assert resp.status_code == 503

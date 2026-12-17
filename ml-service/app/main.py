@@ -16,7 +16,7 @@ app = FastAPI(title="Nexora ML Recommendation Service", version="1.0.0")
 
 def verify_internal_token(x_internal_token: str | None = Header(default=None)) -> None:
     expected = os.getenv("ML_INTERNAL_TOKEN", "").strip()
-    require_token = os.getenv("NEXORA_REQUIRE_INTERNAL_TOKEN", "false").strip().lower() == "true"
+    require_token = os.getenv("NEXORA_REQUIRE_INTERNAL_TOKEN", "true").strip().lower() == "true"
     if not expected:
         if require_token:
             raise HTTPException(

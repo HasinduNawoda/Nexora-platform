@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { setAuthToken } from "../lib/api";
+import { setSessionHint } from "../lib/api";
 import { refreshAuthSession } from "../lib/auth";
 import { fetchArticles } from "../lib/store";
 import { deleteUserAccount } from "../lib/userApi";
@@ -32,7 +32,7 @@ export default function SettingsDangerSection({ username }: { username: string }
     setError(null);
     try {
       await deleteUserAccount(password);
-      setAuthToken(null);
+      setSessionHint(false);
       await refreshAuthSession(true);
       void fetchArticles();
       navigate("/", { replace: true });

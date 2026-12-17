@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import Logo from "../Logo";
-import { api, setAuthToken } from "../../lib/api";
+import { logoutSession } from "../../lib/auth";
 
 interface NavItem {
   label: string;
@@ -49,12 +49,7 @@ function Sidebar({ collapsed, onCollapse }: { collapsed: boolean; onCollapse: ()
   const navigate = useNavigate();
 
   const handleLogout = async () => {
-    try {
-      await api.post("/auth/logout");
-    } catch {
-      // Ignore network errors on logout and always clear client session token.
-    }
-    setAuthToken(null);
+    await logoutSession();
     navigate("/admin/login");
   };
 

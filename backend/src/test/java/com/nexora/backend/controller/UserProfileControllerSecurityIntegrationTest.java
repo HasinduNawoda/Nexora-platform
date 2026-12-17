@@ -166,15 +166,25 @@ class UserProfileControllerSecurityIntegrationTest {
                         .header("Authorization", "Bearer alice-jwt"))
                 .andExpect(status().isBadRequest());
 
-        byte[] pngHeader = new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00};
+        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(img, "png", baos);
+        byte[] pngWithTrailingJunk = java.util.Arrays.copyOf(baos.toByteArray(), baos.size() + 16);
+        System.arraycopy("<script>evil</script>".getBytes(), 0, pngWithTrailingJunk, baos.size(), 16);
+
         MockMultipartFile validPng = new MockMultipartFile(
-                "file", "avatar.png", "image/png", pngHeader
+                "file", "avatar.png", "image/png", pngWithTrailingJunk
         );
-        mockMvc.perform(multipart("/api/user/profile/avatar")
+        var uploadResult = mockMvc.perform(multipart("/api/user/profile/avatar")
                         .file(validPng)
                         .header("Authorization", "Bearer alice-jwt"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.avatarUrl", startsWith("data:image/png;base64,")));
+                .andExpect(jsonPath("$.avatarUrl", startsWith("data:image/png;base64,")))
+                .andReturn();
+
+        String encoded = objectMapper.readTree(uploadResult.getResponse().getContentAsString()).path("avatarUrl").asText();
+        byte[] decodedStored = java.util.Base64.getDecoder().decode(encoded.substring("data:image/png;base64,".length()));
+        assertTrue(!new String(decodedStored, java.nio.charset.StandardCharsets.UTF_8).contains("<script>"));
 
         mockMvc.perform(delete("/api/user/profile/avatar")
                         .header("Authorization", "Bearer alice-jwt"))

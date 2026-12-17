@@ -615,25 +615,29 @@ public class ChatService {
         sysParts.addObject().put("text", systemPrompt);
 
         ArrayNode contents = root.putArray("contents");
+        StringBuilder userTurn = new StringBuilder();
         List<ChatHistoryItem> history = request.getHistory();
         if (history != null && !history.isEmpty()) {
             int start = Math.max(0, history.size() - MAX_HISTORY_ITEMS);
+            StringBuilder historyBlock = new StringBuilder();
             for (int i = start; i < history.size(); i++) {
                 ChatHistoryItem item = history.get(i);
                 if (item == null || item.getText() == null || item.getText().isBlank()) {
                     continue;
                 }
-                String geminiRole = "assistant".equalsIgnoreCase(item.getRole()) || "model".equalsIgnoreCase(item.getRole())
-                        ? "model"
-                        : "user";
-                ObjectNode msgNode = contents.addObject();
-                msgNode.put("role", geminiRole);
+                String speaker = "assistant".equalsIgnoreCase(item.getRole()) || "model".equalsIgnoreCase(item.getRole())
+                        ? "Assistant"
+                        : "User";
                 String safeHistory = escapeDelimiter(stripDangerousUrls(truncateText(item.getText().trim(), MAX_HISTORY_ITEM_CHARS)));
-                msgNode.putArray("parts").addObject().put("text", safeHistory);
+                historyBlock.append(speaker).append(": ").append(safeHistory).append("\n");
+            }
+            if (!historyBlock.isEmpty()) {
+                userTurn.append("<conversation_history>\n")
+                        .append(historyBlock)
+                        .append("</conversation_history>\n\n");
             }
         }
 
-        StringBuilder userTurn = new StringBuilder();
         if (request.getHighlightedText() != null && !request.getHighlightedText().isBlank()) {
             userTurn.append("Regarding this highlighted text from the article:\n\"")
                     .append(escapeDelimiter(stripDangerousUrls(request.getHighlightedText().trim())))

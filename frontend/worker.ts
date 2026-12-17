@@ -18,7 +18,7 @@ const DOCUMENT_CSP = [
   "img-src 'self' https: data: blob:",
   "media-src 'self' https: blob:",
   "frame-src https://www.youtube.com https://www.youtube-nocookie.com",
-  "connect-src 'self' https:",
+  "connect-src 'self'",
   "object-src 'none'",
   "base-uri 'self'",
   "frame-ancestors 'none'",
@@ -44,6 +44,7 @@ interface BackendArticle {
 interface WorkerEnv {
   ASSETS: Fetcher;
   BACKEND_ORIGIN?: string;
+  ORIGIN_VERIFY_SECRET?: string;
 }
 
 function xmlEscape(value: string): string {
@@ -55,12 +56,16 @@ function xmlEscape(value: string): string {
     .replace(/'/g, "&apos;");
 }
 
-async function buildSitemap(backendOrigin: string): Promise<string> {
+async function buildSitemap(backendOrigin: string, originSecret?: string): Promise<string> {
   const staticUrls = ["", "about", "privacy", "terms"];
 
   let articleUrls: string[] = [];
   try {
-    const res = await fetch(`${backendOrigin}/api/articles`);
+    const headers: Record<string, string> = {};
+    if (originSecret) {
+      headers["x-origin-verify"] = originSecret;
+    }
+    const res = await fetch(`${backendOrigin}/api/articles`, { headers });
     if (res.ok) {
       const articles: BackendArticle[] = await res.json();
       articleUrls = articles
@@ -102,7 +107,7 @@ export default {
     }
 
     if (url.pathname === "/sitemap.xml") {
-      const sitemap = await buildSitemap(backendOrigin);
+      const sitemap = await buildSitemap(backendOrigin, env.ORIGIN_VERIFY_SECRET);
       const headers = new Headers({
         "content-type": "application/xml; charset=utf-8",
         "cache-control": "no-store",
@@ -121,6 +126,14 @@ export default {
       const clientIp = request.headers.get("cf-connecting-ip");
       if (clientIp) {
         forwardHeaders.set("x-forwarded-for", clientIp);
+        forwardHeaders.set("cf-connecting-ip", clientIp);
+      } else {
+        forwardHeaders.delete("cf-connecting-ip");
+      }
+      if (env.ORIGIN_VERIFY_SECRET) {
+        forwardHeaders.set("x-origin-verify", env.ORIGIN_VERIFY_SECRET);
+      } else {
+        forwardHeaders.delete("x-origin-verify");
       }
 
       const response = await fetch(backendUrl, {

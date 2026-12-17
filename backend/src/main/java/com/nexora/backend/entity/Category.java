@@ -5,6 +5,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
 @Entity
 public class Category {
@@ -14,6 +15,7 @@ public class Category {
     private Long id;
 
     @NotBlank(message = "Category name is required")
+    @Size(max = 60, message = "Category name must be 60 characters or fewer")
     private String name;
 
     public Long getId() { return id; }

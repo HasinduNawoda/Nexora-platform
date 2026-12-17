@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import type { AuthSession, UserRole } from "../types";
-import { api, getAuthToken, setAuthToken } from "./api";
+import { api, hasSessionHint, setSessionHint } from "./api";
 
 const AUTH_CHANGE_EVENT = "nexora-auth-changed";
 
 let cachedSession: AuthSession | null = null;
-let lastCheckedToken: string | null = null;
+let sessionChecked = false;
 let inflightCheck: Promise<AuthSession | null> | null = null;
 
 function notifyAuthChange() {
@@ -32,23 +32,21 @@ export function isSafeAvatarUrl(raw?: string | null): boolean {
 }
 
 export function getCachedSession(): AuthSession | null {
-  if (!getAuthToken()) {
-    cachedSession = null;
-    lastCheckedToken = null;
+  if (!hasSessionHint() && !cachedSession) {
+    return null;
   }
   return cachedSession;
 }
 
 export async function refreshAuthSession(force = false): Promise<AuthSession | null> {
-  const token = getAuthToken();
-  if (!token) {
+  if (!force && !hasSessionHint()) {
     cachedSession = null;
-    lastCheckedToken = null;
+    sessionChecked = true;
     notifyAuthChange();
     return null;
   }
 
-  if (!force && lastCheckedToken === token && cachedSession) {
+  if (!force && sessionChecked && cachedSession) {
     return cachedSession;
   }
 
@@ -66,14 +64,15 @@ export async function refreshAuthSession(force = false): Promise<AuthSession | n
         email: res.email ?? null,
         avatarUrl: res.avatarUrl ?? null,
       };
-      lastCheckedToken = token;
+      sessionChecked = true;
+      setSessionHint(true);
       notifyAuthChange();
       return cachedSession;
     })
     .catch(() => {
       cachedSession = null;
-      lastCheckedToken = null;
-      setAuthToken(null);
+      sessionChecked = true;
+      setSessionHint(false);
       notifyAuthChange();
       return null;
     })
@@ -84,13 +83,23 @@ export async function refreshAuthSession(force = false): Promise<AuthSession | n
   return inflightCheck;
 }
 
-export async function loginReader(username: string, password: string, website = ""): Promise<AuthSession | null> {
-  const { token } = await api.post<{ token: string }>("/auth/user/login", {
+export async function loginAdmin(username: string, password: string, website = ""): Promise<AuthSession | null> {
+  await api.post("/auth/login", {
     username: username.trim(),
     password,
     website,
   });
-  setAuthToken(token);
+  setSessionHint(true);
+  return refreshAuthSession(true);
+}
+
+export async function loginReader(username: string, password: string, website = ""): Promise<AuthSession | null> {
+  await api.post("/auth/user/login", {
+    username: username.trim(),
+    password,
+    website,
+  });
+  setSessionHint(true);
   return refreshAuthSession(true);
 }
 
@@ -101,41 +110,41 @@ export async function registerReader(
   email = ""
 ): Promise<AuthSession | null> {
   const trimmedEmail = email.trim();
-  const { token } = await api.post<{ token: string }>("/auth/register", {
+  await api.post("/auth/register", {
     username: username.trim(),
     password,
     website,
     ...(trimmedEmail ? { email: trimmedEmail } : {}),
   });
-  setAuthToken(token);
+  setSessionHint(true);
   return refreshAuthSession(true);
 }
 
 export async function logoutSession(): Promise<void> {
   try {
-    if (getAuthToken()) {
+    if (hasSessionHint() || cachedSession) {
       await api.post("/auth/logout");
     }
   } catch {
     // Always clear client session state even if network call fails
   } finally {
     cachedSession = null;
-    lastCheckedToken = null;
-    setAuthToken(null);
+    sessionChecked = true;
+    setSessionHint(false);
     notifyAuthChange();
   }
 }
 
 export function useAuthSession() {
-  const token = getAuthToken();
+  const hinted = hasSessionHint();
   const [session, setSession] = useState<AuthSession | null>(() => getCachedSession());
-  const [loading, setLoading] = useState<boolean>(() => Boolean(token && lastCheckedToken !== token));
+  const [loading, setLoading] = useState<boolean>(() => Boolean(hinted && !sessionChecked));
 
   useEffect(() => {
     const sync = () => setSession(getCachedSession());
     const unsub = subscribeAuth(sync);
 
-    if (token && lastCheckedToken !== token) {
+    if (hinted && !sessionChecked) {
       setLoading(true);
       refreshAuthSession().finally(() => setLoading(false));
     } else {
@@ -143,7 +152,7 @@ export function useAuthSession() {
     }
 
     return unsub;
-  }, [token]);
+  }, [hinted]);
 
   return { session, loading };
 }

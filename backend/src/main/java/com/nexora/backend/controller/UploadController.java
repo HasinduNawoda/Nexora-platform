@@ -65,11 +65,44 @@ public class UploadController {
             if (!MediaValidationUtils.hasValidMediaSignature(bytes, contentType)) {
                 return ResponseEntity.badRequest().body(Map.of("error", "Invalid or spoofed media file content."));
             }
-            String url = cloudinaryService.uploadFile(file);
+            MultipartFile uploadTarget = file;
+            if (contentType.startsWith("image/")) {
+                byte[] sanitized = MediaValidationUtils.sanitizeImageForStorage(bytes, contentType);
+                if (sanitized == null) {
+                    return ResponseEntity.badRequest().body(Map.of("error", "Invalid or spoofed media file content."));
+                }
+                uploadTarget = new SanitizedImageMultipartFile(file, sanitized, contentType);
+            }
+            String url = cloudinaryService.uploadFile(uploadTarget);
             return ResponseEntity.ok(Map.of("url", url));
         } catch (IOException e) {
             log.warn("Media upload failed: {}", e.getMessage());
             return ResponseEntity.status(500).body(Map.of("error", "Upload failed. Please try again."));
+        }
+    }
+
+    private static final class SanitizedImageMultipartFile implements MultipartFile {
+        private final String name;
+        private final String originalFilename;
+        private final String contentType;
+        private final byte[] content;
+
+        private SanitizedImageMultipartFile(MultipartFile original, byte[] content, String contentType) {
+            this.name = original.getName();
+            this.originalFilename = original.getOriginalFilename();
+            this.contentType = contentType;
+            this.content = content;
+        }
+
+        @Override public String getName() { return name; }
+        @Override public String getOriginalFilename() { return originalFilename; }
+        @Override public String getContentType() { return contentType; }
+        @Override public boolean isEmpty() { return content.length == 0; }
+        @Override public long getSize() { return content.length; }
+        @Override public byte[] getBytes() { return content.clone(); }
+        @Override public java.io.InputStream getInputStream() { return new java.io.ByteArrayInputStream(content); }
+        @Override public void transferTo(java.io.File dest) throws IOException {
+            java.nio.file.Files.write(dest.toPath(), content);
         }
     }
 }

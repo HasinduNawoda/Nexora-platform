@@ -1,7 +1,9 @@
 package com.nexora.backend.config;
 
 import com.nexora.backend.security.JwtFilter;
+import com.nexora.backend.security.OriginVerifyFilter;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -22,9 +24,13 @@ import java.io.IOException;
 public class SecurityConfig {
 
     private final JwtFilter jwtFilter;
+    private final String originVerifySecret;
 
-    public SecurityConfig(JwtFilter jwtFilter) {
+    public SecurityConfig(
+            JwtFilter jwtFilter,
+            @Value("${security.origin-verify-secret:}") String originVerifySecret) {
         this.jwtFilter = jwtFilter;
+        this.originVerifySecret = originVerifySecret;
     }
 
     @Bean
@@ -105,7 +111,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/user/**", "/api/recommendations/**").hasRole("USER")
                         .anyRequest().authenticated()
                 )
-                .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(new OriginVerifyFilter(originVerifySecret), JwtFilter.class);
 
         return http.build();
     }

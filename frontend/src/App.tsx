@@ -19,48 +19,30 @@ import AdminDashboard from "./pages/admin/AdminDashboard";
 import ArticleList from "./pages/admin/ArticleList";
 import ArticleEditor from "./pages/admin/ArticleEditor";
 import CategoryManager from "./pages/admin/CategoryManager";
-import { api, getAuthToken, setAuthToken } from "./lib/api";
+import { api, setSessionHint } from "./lib/api";
 import { EmaProvider } from "./lib/emaContext";
 import EmaChatWidget from "./components/chat/EmaChatWidget";
 
-let verifiedToken: string | null = null;
-
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const token = getAuthToken();
-  const [status, setStatus] = useState<"checking" | "valid" | "invalid">(() => {
-    if (!token) return "invalid";
-    return verifiedToken === token ? "valid" : "checking";
-  });
+  const [status, setStatus] = useState<"checking" | "valid" | "invalid">("checking");
 
   useEffect(() => {
-    if (!token) {
-      verifiedToken = null;
-      setStatus("invalid");
-      return;
-    }
-    if (verifiedToken === token) {
-      setStatus("valid");
-      return;
-    }
-
     let cancelled = false;
     api
       .get<{ username: string; role?: string }>("/auth/me")
       .then((res) => {
         if (!cancelled) {
-          if (res.role && res.role !== "ADMIN") {
-            verifiedToken = null;
+          if (res.role !== "ADMIN") {
             setStatus("invalid");
             return;
           }
-          verifiedToken = token;
+          setSessionHint(true);
           setStatus("valid");
         }
       })
       .catch(() => {
         if (!cancelled) {
-          verifiedToken = null;
-          setAuthToken(null);
+          setSessionHint(false);
           setStatus("invalid");
         }
       });
@@ -68,7 +50,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, []);
 
   if (status === "invalid") {
     return <Navigate to="/admin/login" replace />;
@@ -84,29 +66,25 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 }
 
 function UserProtectedRoute({ children }: { children: React.ReactNode }) {
-  const token = getAuthToken();
-  const [status, setStatus] = useState<"checking" | "valid" | "invalid">(() => {
-    if (!token) return "invalid";
-    return "checking";
-  });
+  const [status, setStatus] = useState<"checking" | "valid" | "invalid">("checking");
 
   useEffect(() => {
-    if (!token) {
-      setStatus("invalid");
-      return;
-    }
-
     let cancelled = false;
     api
       .get<{ username: string; role?: string }>("/auth/me")
       .then((res) => {
         if (!cancelled) {
-          setStatus(res.role === "USER" ? "valid" : "invalid");
+          if (res.role === "USER") {
+            setSessionHint(true);
+            setStatus("valid");
+          } else {
+            setStatus("invalid");
+          }
         }
       })
       .catch(() => {
         if (!cancelled) {
-          setAuthToken(null);
+          setSessionHint(false);
           setStatus("invalid");
         }
       });
@@ -114,7 +92,7 @@ function UserProtectedRoute({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, []);
 
   if (status === "invalid") {
     return <Navigate to="/login" replace />;

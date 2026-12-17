@@ -299,6 +299,13 @@ class AuthAndArticleSecurityIntegrationTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    private static byte[] createValidPngBytes() throws Exception {
+        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(img, "png", baos);
+        return baos.toByteArray();
+    }
+
     @Test
     void uploadRejectsSvgAndAcceptsPngAndViewsAreThrottledPerIp() throws Exception {
         MockMultipartFile svgFile = new MockMultipartFile(
@@ -320,7 +327,7 @@ class AuthAndArticleSecurityIntegrationTest {
                 .andExpect(jsonPath("$.error", containsString("Invalid or spoofed")));
 
         MockMultipartFile pngFile = new MockMultipartFile(
-                "file", "photo.png", "image/png", new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A});
+                "file", "photo.png", "image/png", createValidPngBytes());
 
         mockMvc.perform(multipart("/api/admin/upload")
                         .file(pngFile)
@@ -523,5 +530,67 @@ class AuthAndArticleSecurityIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(unsafeArticle))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void cookieSessionSetsHttpOnlyCookieAndEnforcesCsrfHeaderOnStateChangingRequests() throws Exception {
+        String validBody = objectMapper.writeValueAsString(Map.of(
+                "username", "nexora_admin",
+                "password", "StrongSecret#2026"
+        ));
+
+        var loginResult = mockMvc.perform(post("/api/auth/login")
+                        .with(req -> { req.setRemoteAddr("198.51.100.220"); return req; })
+                        .header("X-Forwarded-Proto", "https")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(validBody))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Set-Cookie", containsString("nexora_session=mock-jwt-token")))
+                .andExpect(header().string("Set-Cookie", containsString("HttpOnly")))
+                .andExpect(header().string("Set-Cookie", containsString("Secure")))
+                .andReturn();
+
+        assertNotNull(loginResult.getResponse().getHeader("Set-Cookie"));
+
+        jakarta.servlet.http.Cookie adminCookie = new jakarta.servlet.http.Cookie("nexora_session", "valid-admin-jwt");
+
+        // GET succeeds with HttpOnly cookie alone
+        mockMvc.perform(get("/api/auth/me").cookie(adminCookie))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.username").value("nexora_admin"))
+                .andExpect(jsonPath("$.role").value("ADMIN"));
+
+        // Unsafe POST with cookie but without X-Nexora-CSRF header must fail with 403
+        String articleJson = objectMapper.writeValueAsString(Map.of(
+                "title", "CSRF Test Post",
+                "slug", "csrf-test-post",
+                "content", "Body"
+        ));
+        mockMvc.perform(post("/api/articles")
+                        .cookie(adminCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(articleJson))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error", containsString("CSRF")));
+
+        // Unsafe POST with cookie + X-Nexora-CSRF passes authentication and reaches controller
+        when(articleRepository.save(any(Article.class))).thenAnswer(inv -> inv.getArgument(0));
+        mockMvc.perform(post("/api/articles")
+                        .cookie(adminCookie)
+                        .header("X-Nexora-CSRF", "1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(articleJson))
+                .andExpect(status().isOk());
+
+        // Logout with cookie + CSRF revokes token and clears cookie
+        jakarta.servlet.http.Cookie logoutCookie = new jakarta.servlet.http.Cookie("nexora_session", "logout-jwt");
+        mockMvc.perform(post("/api/auth/logout")
+                        .cookie(logoutCookie)
+                        .header("X-Nexora-CSRF", "1"))
+                .andExpect(status().isNoContent())
+                .andExpect(header().string("Set-Cookie", containsString("Max-Age=0")));
+
+        mockMvc.perform(get("/api/auth/me").cookie(logoutCookie))
+                .andExpect(status().isUnauthorized());
     }
 }
