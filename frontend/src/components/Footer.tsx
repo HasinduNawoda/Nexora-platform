@@ -54,39 +54,10 @@ export default function Footer() {
   return (
     <footer className="border-t border-slate-800 bg-[#0B0F1A] text-slate-300">
       <div className="mx-auto max-w-6xl px-4 pt-12 pb-24 sm:px-6">
-        {/* Brand + social */}
-        <div className="grid grid-cols-1 items-center gap-8 sm:grid-cols-3">
-          <div className="justify-self-start">
-            <Logo variant="footer" />
-            <p className="mt-2 font-mono text-xs text-slate-500">{SITE.tagline}</p>
-          </div>
-
-          {SOCIALS.length > 0 && (
-            <div className="flex flex-col items-center justify-self-center">
-              <span className="font-display text-base font-semibold tracking-wide text-white sm:text-lg">
-                Follow us!
-              </span>
-              <div
-                aria-hidden="true"
-                className="mt-2 mb-3.5 h-[2px] w-56 rounded-full bg-gradient-to-r from-[#00A8FF] via-[#3D5AFE] to-[#7C3AED] sm:w-64"
-              />
-              <div className="flex items-center gap-5 sm:gap-6">
-                {SOCIALS.map(({ key, label, url, Icon }) => (
-                  <a
-                    key={key}
-                    href={url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={label}
-                    title={label}
-                    className="flex h-10 w-10 items-center justify-center rounded-md text-slate-100 transition-all hover:scale-110 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3D5AFE]"
-                  >
-                    <Icon />
-                  </a>
-                ))}
-              </div>
-            </div>
-          )}
+        {/* Brand */}
+        <div>
+          <Logo variant="footer" />
+          <p className="mt-2 font-mono text-xs text-slate-500">{SITE.tagline}</p>
         </div>
 
         <div className="my-8 border-t border-slate-800" />
@@ -162,6 +133,34 @@ export default function Footer() {
         </div>
 
         <div className="my-8 border-t border-slate-800" />
+
+        {/* Social links */}
+        {SOCIALS.length > 0 && (
+          <div className="mb-8 flex flex-col items-center">
+            <span className="font-display text-base font-semibold tracking-wide text-white sm:text-lg">
+              Follow us!
+            </span>
+            <div
+              aria-hidden="true"
+              className="mt-2 mb-3.5 h-[2px] w-56 rounded-full bg-gradient-to-r from-[#00A8FF] via-[#3D5AFE] to-[#7C3AED] sm:w-64"
+            />
+            <div className="flex items-center gap-5 sm:gap-6">
+              {SOCIALS.map(({ key, label, url, Icon }) => (
+                <a
+                  key={key}
+                  href={url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={label}
+                  title={label}
+                  className="flex h-10 w-10 items-center justify-center rounded-md text-slate-100 transition-all hover:scale-110 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3D5AFE]"
+                >
+                  <Icon />
+                </a>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Bottom bar */}
         <div className="flex flex-col items-start justify-between gap-3 font-mono text-xs text-slate-500 sm:flex-row sm:items-center">
