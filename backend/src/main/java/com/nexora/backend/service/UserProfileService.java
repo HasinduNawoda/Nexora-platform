@@ -336,17 +336,25 @@ public class UserProfileService {
         List<ArticleComment> comments = commentRepository.findByReaderUserId(user.getId());
         if (comments != null && !comments.isEmpty()) {
             Map<Long, Article> affectedArticles = new LinkedHashMap<>();
+            List<Long> commentIds = new ArrayList<>();
             for (ArticleComment c : comments) {
+                if (c.getId() != null) {
+                    commentIds.add(c.getId());
+                }
                 Article article = c.getArticle();
                 if (article != null && article.getId() != null) {
                     affectedArticles.putIfAbsent(article.getId(), article);
                 }
             }
+            if (!commentIds.isEmpty()) {
+                commentRepository.deleteByParentCommentIdIn(commentIds);
+            }
             commentRepository.deleteAllInBatch(comments);
             commentRepository.flush();
             for (Article article : affectedArticles.values()) {
-                article.setCommentCount(commentRepository.countByArticleId(article.getId()));
-                articleRepository.save(article);
+                long updatedCount = commentRepository.countByArticleId(article.getId());
+                article.setCommentCount(updatedCount);
+                articleRepository.updateCommentCount(article.getId(), updatedCount);
             }
         }
 

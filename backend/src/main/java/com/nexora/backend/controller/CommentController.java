@@ -40,7 +40,7 @@ public class CommentController {
             @Valid @RequestBody CreateCommentRequest request,
             Authentication authentication) {
         rateLimiter.checkAllowed(authentication.getName());
-        CommentResponse created = commentService.addComment(slug, request.getBody(), authentication);
+        CommentResponse created = commentService.addComment(slug, request.getBody(), request.getParentId(), authentication);
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 

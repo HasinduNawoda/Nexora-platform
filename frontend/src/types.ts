@@ -228,11 +228,14 @@ export interface RecommendationsResponse {
 
 export interface ArticleComment {
   id: number;
+  parentId?: number | null;
+  replyToUsername?: string | null;
   authorUsername: string;
   authorRole: UserRole | string;
   body: string;
   createdAt: string;
   canDelete: boolean;
+  replies?: ArticleComment[];
 }
 
 export interface CommentsPage {
@@ -240,6 +243,7 @@ export interface CommentsPage {
   page: number;
   totalPages: number;
   totalElements: number;
+  totalComments?: number;
 }
 
 export interface UserProfile {

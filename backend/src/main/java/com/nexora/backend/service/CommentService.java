@@ -22,8 +22,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 @Service
@@ -55,25 +58,38 @@ public class CommentService {
         int safePage = Math.max(0, page);
         int safeSize = Math.min(Math.max(1, size), MAX_PAGE_SIZE);
 
-        Page<ArticleComment> result = commentRepository.findByArticleIdOrderByCreatedAtDesc(
+        Page<ArticleComment> result = commentRepository.findByArticleIdAndParentCommentIsNullOrderByCreatedAtDesc(
                 article.getId(),
                 PageRequest.of(safePage, safeSize)
         );
 
-        List<CommentResponse> items = result.getContent().stream()
-                .map(c -> toResponse(c, auth))
+        List<ArticleComment> parents = result.getContent();
+        Map<Long, List<CommentResponse>> repliesByParentId = loadRepliesByParent(parents, auth);
+
+        List<CommentResponse> items = parents.stream()
+                .map(c -> toResponse(c, auth, repliesByParentId.getOrDefault(c.getId(), List.of())))
                 .toList();
+
+        long totalComments = commentRepository.countByArticleId(article.getId());
+        if (totalComments == 0 && !items.isEmpty()) {
+            totalComments = result.getTotalElements();
+        }
 
         return new CommentsPageResponse(
                 items,
                 result.getNumber(),
                 result.getTotalPages(),
-                result.getTotalElements()
+                result.getTotalElements(),
+                totalComments
         );
     }
 
-    @Transactional
     public CommentResponse addComment(String slug, String rawBody, Authentication auth) {
+        return addComment(slug, rawBody, null, auth);
+    }
+
+    @Transactional
+    public CommentResponse addComment(String slug, String rawBody, Long parentId, Authentication auth) {
         if (auth == null || !auth.isAuthenticated() || auth instanceof AnonymousAuthenticationToken) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Unauthorized");
         }
@@ -90,6 +106,18 @@ public class CommentService {
         comment.setAuthorUsername(username);
         comment.setAuthorRole(isAdmin ? SecurityRoles.ADMIN : SecurityRoles.USER);
         comment.setBody(sanitizedBody);
+
+        if (parentId != null) {
+            if (parentId <= 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid parent comment");
+            }
+            ArticleComment target = commentRepository.findByIdAndArticleId(parentId, article.getId())
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Parent comment not found"));
+            // Flatten replies deeper than 1 level to the root thread while preserving @replyToUsername.
+            ArticleComment rootParent = target.getParentComment() != null ? target.getParentComment() : target;
+            comment.setParentComment(rootParent);
+            comment.setReplyToUsername(target.getAuthorUsername());
+        }
 
         if (!isAdmin) {
             ReaderUser reader = readerUserRepository
@@ -109,7 +137,7 @@ public class CommentService {
         article.setCommentCount(updatedCount);
         articleRepository.updateCommentCount(article.getId(), updatedCount);
 
-        return toResponse(saved, auth);
+        return toResponse(saved, auth, List.of());
     }
 
     @Transactional
@@ -126,11 +154,40 @@ public class CommentService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You can only delete your own comments");
         }
 
+        if (comment.getParentComment() == null && comment.getId() != null) {
+            commentRepository.deleteByParentCommentId(comment.getId());
+        }
         commentRepository.delete(comment);
+
         long updatedCount = commentRepository.countByArticleId(article.getId());
         article.setCommentCount(updatedCount);
         articleRepository.updateCommentCount(article.getId(), updatedCount);
         return updatedCount;
+    }
+
+    private Map<Long, List<CommentResponse>> loadRepliesByParent(List<ArticleComment> parents, Authentication auth) {
+        if (parents == null || parents.isEmpty()) {
+            return Map.of();
+        }
+        List<Long> parentIds = parents.stream()
+                .map(ArticleComment::getId)
+                .filter(id -> id != null)
+                .toList();
+        if (parentIds.isEmpty()) {
+            return Map.of();
+        }
+
+        List<ArticleComment> replies = commentRepository.findByParentCommentIdInOrderByCreatedAtAsc(parentIds);
+        Map<Long, List<CommentResponse>> grouped = new LinkedHashMap<>();
+        for (ArticleComment reply : replies) {
+            if (reply.getParentComment() == null || reply.getParentComment().getId() == null) {
+                continue;
+            }
+            Long rootId = reply.getParentComment().getId();
+            grouped.computeIfAbsent(rootId, k -> new ArrayList<>())
+                    .add(toResponse(reply, auth, List.of()));
+        }
+        return grouped;
     }
 
     private Article resolveVisibleArticle(String slug, Authentication auth) {
@@ -176,14 +233,18 @@ public class CommentService {
                 .anyMatch(a -> authority.equals(a.getAuthority()));
     }
 
-    private CommentResponse toResponse(ArticleComment comment, Authentication auth) {
+    private CommentResponse toResponse(ArticleComment comment, Authentication auth, List<CommentResponse> replies) {
+        Long parentId = comment.getParentComment() != null ? comment.getParentComment().getId() : null;
         return new CommentResponse(
                 comment.getId(),
+                parentId,
+                comment.getReplyToUsername(),
                 comment.getAuthorUsername(),
                 comment.getAuthorRole(),
                 comment.getBody(),
                 comment.getCreatedAt() != null ? comment.getCreatedAt().toString() : null,
-                canUserDelete(comment, auth)
+                canUserDelete(comment, auth),
+                replies
         );
     }
 }

@@ -65,8 +65,11 @@ export function fetchArticleComments(slug: string, page = 0, size = 20): Promise
   return api.get<CommentsPage>(`/articles/${encodeURIComponent(slug)}/comments?page=${page}&size=${size}`);
 }
 
-export function postArticleComment(slug: string, body: string): Promise<ArticleComment> {
-  return api.post<ArticleComment>(`/articles/${encodeURIComponent(slug)}/comments`, { body });
+export function postArticleComment(slug: string, body: string, parentId?: number): Promise<ArticleComment> {
+  return api.post<ArticleComment>(`/articles/${encodeURIComponent(slug)}/comments`, {
+    body,
+    ...(parentId !== undefined ? { parentId } : {}),
+  });
 }
 
 export function deleteArticleComment(slug: string, commentId: number): Promise<{ commentCount: number }> {

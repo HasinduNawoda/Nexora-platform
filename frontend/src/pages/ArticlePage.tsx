@@ -83,6 +83,9 @@ export default function ArticlePage() {
   const [commentSubmitting, setCommentSubmitting] = useState(false);
   const [commentError, setCommentError] = useState<string | null>(null);
   const [deletingCommentId, setDeletingCommentId] = useState<number | null>(null);
+  const [replyingTo, setReplyingTo] = useState<{ rootId: number; targetId: number; username: string } | null>(null);
+  const [replyInput, setReplyInput] = useState("");
+  const [replySubmitting, setReplySubmitting] = useState(false);
 
   useEffect(() => {
     if (article?.slug && article.status !== "DRAFT") {
@@ -172,6 +175,8 @@ export default function ArticlePage() {
     setCommentTotal(null);
     setCommentsLoading(true);
     setCommentError(null);
+    setReplyingTo(null);
+    setReplyInput("");
 
     fetchArticleComments(activeSlug, 0, 10)
       .then((res) => {
@@ -179,7 +184,7 @@ export default function ArticlePage() {
         setComments(res.items);
         setCommentPage(res.page);
         setCommentTotalPages(res.totalPages);
-        setCommentTotal(res.totalElements);
+        setCommentTotal(res.totalComments ?? res.totalElements);
       })
       .catch(() => {
         if (!cancelled) setCommentError("Could not load comments.");
@@ -202,7 +207,7 @@ export default function ArticlePage() {
       setComments(res.items);
       setCommentPage(res.page);
       setCommentTotalPages(res.totalPages);
-      setCommentTotal(res.totalElements);
+      setCommentTotal(res.totalComments ?? res.totalElements);
     } catch {
       setCommentError("Could not load comments.");
     } finally {
@@ -231,12 +236,51 @@ export default function ArticlePage() {
       setComments(res.items);
       setCommentPage(res.page);
       setCommentTotalPages(res.totalPages);
-      setCommentTotal(res.totalElements);
+      setCommentTotal(res.totalComments ?? res.totalElements);
       void fetchArticles();
     } catch (err) {
       setCommentError(formatCommentError(err, "Failed to post comment."));
     } finally {
       setCommentSubmitting(false);
+    }
+  };
+
+  const handleOpenReply = (rootId: number, targetId: number, username: string) => {
+    setCommentError(null);
+    setReplyingTo((prev) =>
+      prev && prev.targetId === targetId ? null : { rootId, targetId, username }
+    );
+    setReplyInput("");
+  };
+
+  const handlePostReply = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeSlug || !session || !replyingTo || replySubmitting) return;
+    const trimmed = replyInput.trim();
+    if (!trimmed) {
+      setCommentError("Reply cannot be empty.");
+      return;
+    }
+    if (trimmed.length > 1000) {
+      setCommentError("Reply must be 1000 characters or fewer.");
+      return;
+    }
+    setReplySubmitting(true);
+    setCommentError(null);
+    try {
+      await postArticleComment(activeSlug, trimmed, replyingTo.targetId);
+      setReplyingTo(null);
+      setReplyInput("");
+      const res = await fetchArticleComments(activeSlug, commentPage, 10);
+      setComments(res.items);
+      setCommentPage(res.page);
+      setCommentTotalPages(res.totalPages);
+      setCommentTotal(res.totalComments ?? res.totalElements);
+      void fetchArticles();
+    } catch (err) {
+      setCommentError(formatCommentError(err, "Failed to post reply."));
+    } finally {
+      setReplySubmitting(false);
     }
   };
 
@@ -251,7 +295,7 @@ export default function ArticlePage() {
       setComments(res.items);
       setCommentPage(res.page);
       setCommentTotalPages(res.totalPages);
-      setCommentTotal(res.totalElements);
+      setCommentTotal(res.totalComments ?? res.totalElements);
       void fetchArticles();
     } catch (err) {
       setCommentError(formatCommentError(err, "Failed to delete comment."));
@@ -504,47 +548,139 @@ export default function ArticlePage() {
           ) : (
             <ul className="space-y-4">
               {comments.map((c) => {
-                const canDelete =
-                  session?.role === "ADMIN" ||
-                  (session?.username && session.username.toLowerCase() === c.authorUsername.toLowerCase());
-                return (
-                  <li
-                    key={c.id}
-                    className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-2xs"
-                  >
-                    <div className="mb-2 flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-2 font-mono text-xs">
-                        <span className="font-semibold text-slate-900">@{c.authorUsername}</span>
-                        {c.authorRole === "ADMIN" && (
+                const renderItemHeader = (item: ArticleComment, rootId: number) => {
+                  const canDelete =
+                    session?.role === "ADMIN" ||
+                    (session?.username &&
+                      session.username.toLowerCase() === item.authorUsername.toLowerCase());
+                  const isActiveReplyTarget = replyingTo?.targetId === item.id;
+
+                  return (
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
+                        <span className="font-semibold text-slate-900">@{item.authorUsername}</span>
+                        {item.authorRole === "ADMIN" && (
                           <span className="rounded bg-slate-900 px-1.5 py-0.5 text-[10px] font-medium text-white">
                             ADMIN
+                          </span>
+                        )}
+                        {item.replyToUsername && (
+                          <span className="text-[11px] text-indigo-600">
+                            ↳ @{item.replyToUsername}
                           </span>
                         )}
                         <span className="text-slate-300" aria-hidden="true">
                           ·
                         </span>
-                        <time dateTime={c.createdAt} className="text-slate-400">
-                          {new Date(c.createdAt).toLocaleDateString(undefined, {
+                        <time dateTime={item.createdAt} className="text-slate-400">
+                          {new Date(item.createdAt).toLocaleDateString(undefined, {
                             year: "numeric",
                             month: "short",
                             day: "numeric",
                           })}
                         </time>
                       </div>
-                      {canDelete && (
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteComment(c.id)}
-                          disabled={deletingCommentId === c.id}
-                          className="font-mono text-[11px] text-slate-400 transition hover:text-rose-600 disabled:opacity-50"
-                        >
-                          {deletingCommentId === c.id ? "Deleting..." : "Delete"}
-                        </button>
-                      )}
+                      <div className="flex items-center gap-3 font-mono text-[11px]">
+                        {session && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenReply(rootId, item.id, item.authorUsername)}
+                            className={`cursor-pointer transition ${
+                              isActiveReplyTarget
+                                ? "font-semibold text-indigo-600"
+                                : "text-slate-500 hover:text-indigo-600"
+                            }`}
+                          >
+                            {isActiveReplyTarget ? "Cancel" : "Reply"}
+                          </button>
+                        )}
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteComment(item.id)}
+                            disabled={deletingCommentId === item.id}
+                            className="cursor-pointer text-slate-400 transition hover:text-rose-600 disabled:opacity-50"
+                          >
+                            {deletingCommentId === item.id ? "Deleting..." : "Delete"}
+                          </button>
+                        )}
+                      </div>
                     </div>
+                  );
+                };
+
+                const replies = c.replies ?? [];
+                const isReplyingInThread = replyingTo?.rootId === c.id;
+
+                return (
+                  <li
+                    key={c.id}
+                    className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-2xs"
+                  >
+                    {renderItemHeader(c, c.id)}
                     <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-700">
                       {c.body}
                     </p>
+
+                    {replies.length > 0 && (
+                      <ul className="mt-3.5 space-y-2.5 border-l-2 border-slate-200 pl-3.5 sm:pl-4">
+                        {replies.map((reply) => (
+                          <li
+                            key={reply.id}
+                            className="rounded-lg border border-slate-200/70 bg-slate-50/70 p-3"
+                          >
+                            {renderItemHeader(reply, c.id)}
+                            <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-700">
+                              {reply.body}
+                            </p>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+
+                    {isReplyingInThread && replyingTo && (
+                      <form
+                        onSubmit={handlePostReply}
+                        className="mt-3.5 rounded-lg border border-indigo-200/80 bg-slate-50/80 p-3"
+                      >
+                        <div className="mb-2 flex items-center justify-between gap-2 font-mono text-[11px] text-slate-600">
+                          <span>
+                            Replying to <span className="font-semibold text-slate-900">@{replyingTo.username}</span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setReplyingTo(null);
+                              setReplyInput("");
+                            }}
+                            className="cursor-pointer text-slate-400 transition hover:text-slate-700"
+                          >
+                            Close
+                          </button>
+                        </div>
+                        <textarea
+                          rows={2}
+                          maxLength={1000}
+                          autoFocus
+                          value={replyInput}
+                          onChange={(e) => setReplyInput(e.target.value)}
+                          placeholder={`Reply to @${replyingTo.username}...`}
+                          className="nexora-input w-full rounded-lg bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400"
+                        />
+                        <div className="mt-2 flex items-center justify-between gap-3">
+                          <span className="font-mono text-[11px] text-slate-400">
+                            {replyInput.trim().length}/1000
+                          </span>
+                          <button
+                            type="submit"
+                            disabled={replySubmitting || replyInput.trim().length === 0}
+                            className="nexora-btn cursor-pointer rounded-lg px-3.5 py-1 font-mono text-xs font-medium disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {replySubmitting ? "Replying..." : "Reply"}
+                          </button>
+                        </div>
+                      </form>
+                    )}
                   </li>
                 );
               })}

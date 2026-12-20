@@ -147,8 +147,21 @@ class CommentControllerSecurityIntegrationTest {
 
         when(articleRepository.findBySlugAndStatus("java-25-virtual-threads", ArticleStatus.PUBLISHED))
                 .thenReturn(Optional.of(publishedArticle));
-        when(commentRepository.findByArticleIdOrderByCreatedAtDesc(eq(10L), any(Pageable.class)))
+        when(commentRepository.findByArticleIdAndParentCommentIsNullOrderByCreatedAtDesc(eq(10L), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(comment)));
+
+        ArticleComment reply = new ArticleComment();
+        reply.setId(6L);
+        reply.setArticle(publishedArticle);
+        reply.setParentComment(comment);
+        reply.setReplyToUsername("alice");
+        reply.setAuthorUsername("nexora_admin");
+        reply.setAuthorRole(SecurityRoles.ADMIN);
+        reply.setBody("Official release is next week.");
+        reply.setCreatedAt(Instant.parse("2026-04-10T10:05:00Z"));
+        when(commentRepository.findByParentCommentIdInOrderByCreatedAtAsc(List.of(5L)))
+                .thenReturn(List.of(reply));
+        when(commentRepository.countByArticleId(10L)).thenReturn(2L);
 
         mockMvc.perform(get("/api/articles/java-25-virtual-threads/comments"))
                 .andExpect(status().isOk())
@@ -156,7 +169,11 @@ class CommentControllerSecurityIntegrationTest {
                 .andExpect(jsonPath("$.items[0].authorUsername").value("alice"))
                 .andExpect(jsonPath("$.items[0].body").value("Great breakdown!"))
                 .andExpect(jsonPath("$.items[0].canDelete").value(false))
-                .andExpect(jsonPath("$.totalElements").value(1));
+                .andExpect(jsonPath("$.items[0].replies", hasSize(1)))
+                .andExpect(jsonPath("$.items[0].replies[0].authorUsername").value("nexora_admin"))
+                .andExpect(jsonPath("$.items[0].replies[0].replyToUsername").value("alice"))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.totalComments").value(2));
 
         when(articleRepository.findBySlugAndStatus("secret-draft", ArticleStatus.PUBLISHED))
                 .thenReturn(Optional.empty());
@@ -279,10 +296,57 @@ class CommentControllerSecurityIntegrationTest {
                 .andExpect(jsonPath("$.commentCount").value(0));
         verify(commentRepository).delete(alicesComment);
 
-        // Admin can also delete Alice's comment
+        // Admin can also delete Alice's comment (which cleans up child replies too)
         mockMvc.perform(delete("/api/articles/java-25-virtual-threads/comments/77")
                         .header("Authorization", "Bearer admin-jwt"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.commentCount").value(0));
+        verify(commentRepository, org.mockito.Mockito.times(2)).deleteByParentCommentId(77L);
+    }
+
+    @Test
+    void repliesFlattenToRootThreadAndRejectCrossArticleParentIdor() throws Exception {
+        ArticleComment root = new ArticleComment();
+        root.setId(100L);
+        root.setArticle(publishedArticle);
+        root.setAuthorUsername("alice");
+        root.setAuthorRole(SecurityRoles.USER);
+        root.setBody("Root comment");
+
+        ArticleComment nestedReply = new ArticleComment();
+        nestedReply.setId(101L);
+        nestedReply.setArticle(publishedArticle);
+        nestedReply.setParentComment(root);
+        nestedReply.setAuthorUsername("bob");
+        nestedReply.setAuthorRole(SecurityRoles.USER);
+        nestedReply.setBody("Reply from Bob");
+
+        when(articleRepository.findBySlugAndStatus("java-25-virtual-threads", ArticleStatus.PUBLISHED))
+                .thenReturn(Optional.of(publishedArticle));
+        when(commentRepository.findByIdAndArticleId(101L, 10L)).thenReturn(Optional.of(nestedReply));
+        when(commentRepository.findByIdAndArticleId(999L, 10L)).thenReturn(Optional.empty());
+        when(commentRepository.save(any(ArticleComment.class))).thenAnswer(inv -> {
+            ArticleComment c = inv.getArgument(0);
+            c.setId(102L);
+            c.setCreatedAt(Instant.parse("2026-04-10T12:00:00Z"));
+            return c;
+        });
+        when(commentRepository.countByArticleId(10L)).thenReturn(3L);
+
+        // Replying to Bob's reply attaches to root (100L) with replyToUsername="bob"
+        mockMvc.perform(post("/api/articles/java-25-virtual-threads/comments")
+                        .header("Authorization", "Bearer admin-jwt")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("body", "Thanks Bob!", "parentId", 101))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.parentId").value(100))
+                .andExpect(jsonPath("$.replyToUsername").value("bob"));
+
+        // Cross-article / unknown parentId on this article returns 404
+        mockMvc.perform(post("/api/articles/java-25-virtual-threads/comments")
+                        .header("Authorization", "Bearer admin-jwt")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("body", "Cross article", "parentId", 999))))
+                .andExpect(status().isNotFound());
     }
 }
