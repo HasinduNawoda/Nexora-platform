@@ -57,13 +57,19 @@ function toYoutubeEmbed(input: string): string | null {
   }
 }
 
-function readFileAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
+function formatApiError(err: unknown, fallback: string): string {
+  if (!(err instanceof Error) || !err.message) return fallback;
+  try {
+    const parsed = JSON.parse(err.message) as Record<string, unknown>;
+    if (parsed && typeof parsed === "object") {
+      if (typeof parsed.error === "string") return parsed.error;
+      const messages = Object.values(parsed).filter((v): v is string => typeof v === "string" && v.trim().length > 0);
+      if (messages.length > 0) return messages.join(" ");
+    }
+  } catch {
+    // Plain-text error message; fall through.
+  }
+  return err.message;
 }
 
 interface FormState {
@@ -106,7 +112,9 @@ const { articles } = useArticles();
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [imageUploading, setImageUploading] = useState(false);
+  const [uploadingBlockIds, setUploadingBlockIds] = useState<string[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const anyUploading = imageUploading || uploadingBlockIds.length > 0;
 
   // Load the existing article's content into the editor when editing.
   useEffect(() => {
@@ -154,7 +162,7 @@ const { articles } = useArticles();
       // Swap the temporary blob: preview for the permanent, saveable URL.
       set("imagePreview", url);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Image upload failed.");
+      setError(formatApiError(err, "Image upload failed."));
       set("imagePreview", null);
     } finally {
       URL.revokeObjectURL(objectUrl);
@@ -198,14 +206,35 @@ const { articles } = useArticles();
   };
 
   const handleBlockFileUpload = async (blockId: string, file: File, kind: "image" | "video" | "audio") => {
-    // Images are small enough to persist as data URLs. Video/audio files
-    // are typically too large for localStorage (~5MB cap), so they're kept
-    // as session-only object URLs — they'll preview and publish now, but
-    // won't survive a page refresh until real file storage (S3/backend
-    // upload) exists. That limitation is surfaced in the UI below.
+    // Inline images are uploaded to backend storage so they persist as URLs
+    // instead of bloating article JSON with base64 data URLs (which exceed
+    // the backend content length limit and are rejected by ArticleBody).
+    // Video/audio still use session-only object URLs until wired up.
     if (kind === "image") {
-      const dataUrl = await readFileAsDataUrl(file);
-      updateBlock(blockId, { url: dataUrl } as Partial<ContentBlock>);
+      const objectUrl = URL.createObjectURL(file);
+      updateBlock(blockId, { url: objectUrl } as Partial<ContentBlock>);
+      setUploadingBlockIds((ids) => (ids.includes(blockId) ? ids : [...ids, blockId]));
+      setError(null);
+      try {
+        const { url } = await api.upload("/admin/upload", file);
+        setForm((f) => ({
+          ...f,
+          blocks: f.blocks.map((b) =>
+            b.id === blockId && b.type === "image" && b.url === objectUrl ? { ...b, url } : b
+          ),
+        }));
+      } catch (err) {
+        setError(formatApiError(err, "Image upload failed."));
+        setForm((f) => ({
+          ...f,
+          blocks: f.blocks.map((b) =>
+            b.id === blockId && b.type === "image" && b.url === objectUrl ? { ...b, url: "" } : b
+          ),
+        }));
+      } finally {
+        URL.revokeObjectURL(objectUrl);
+        setUploadingBlockIds((ids) => ids.filter((id) => id !== blockId));
+      }
     } else {
       const objectUrl = URL.createObjectURL(file);
       updateBlock(blockId, { url: objectUrl } as Partial<ContentBlock>);
@@ -239,7 +268,7 @@ const { articles } = useArticles();
       else if (!isEdit) navigate(`/admin/articles/${savedArticle.id}/edit`, { replace: true });
     } catch (err) {
       setSaving(false);
-      setError(err instanceof Error ? err.message : "Couldn't save the article.");
+      setError(formatApiError(err, "Couldn't save the article."));
     }
   };
 
@@ -262,14 +291,14 @@ const { articles } = useArticles();
           )}
           <button
             onClick={() => handleSave()}
-            disabled={saving || imageUploading}
+            disabled={saving || anyUploading}
             className="rounded-md border border-zinc-300 bg-white px-3.5 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 transition-colors disabled:opacity-60"
           >
             Save draft
           </button>
           <button
             onClick={() => handleSave(true)}
-            disabled={saving || imageUploading || !form.title || !hasBody}
+            disabled={saving || anyUploading || !form.title || !hasBody}
             className="flex items-center gap-1.5 rounded-md bg-indigo-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-indigo-700 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {saving && (
@@ -366,6 +395,7 @@ const { articles } = useArticles();
                       onMoveUp={idx > 0 ? () => moveBlock(block.id, -1) : undefined}
                       onMoveDown={idx < form.blocks.length - 1 ? () => moveBlock(block.id, 1) : undefined}
                       onUploadFile={(file, kind) => handleBlockFileUpload(block.id, file, kind)}
+                      uploading={uploadingBlockIds.includes(block.id)}
                     />
                     <BlockInserter onPick={(type) => insertBlockAfter(block.id, type)} label="Add block here" />
                   </div>
@@ -468,14 +498,14 @@ const { articles } = useArticles();
               <div className="mt-4 flex flex-col gap-2">
                 <button
                   onClick={() => handleSave(true)}
-                  disabled={saving || imageUploading || !form.title || !hasBody}
+                  disabled={saving || anyUploading || !form.title || !hasBody}
                   className="w-full rounded-md bg-indigo-600 py-2 text-sm font-semibold text-white hover:bg-indigo-700 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   {saving ? "Saving…" : "Publish now"}
                 </button>
                 <button
                   onClick={() => handleSave()}
-                  disabled={saving || imageUploading}
+                  disabled={saving || anyUploading}
                   className="w-full rounded-md border border-zinc-300 py-2 text-sm font-medium text-zinc-600 hover:bg-zinc-50 transition-colors disabled:opacity-60"
                 >
                   Save as draft
@@ -638,6 +668,7 @@ function BlockEditorRow({
   onMoveUp,
   onMoveDown,
   onUploadFile,
+  uploading = false,
 }: {
   block: ContentBlock;
   onChange: (patch: Partial<ContentBlock>) => void;
@@ -645,6 +676,7 @@ function BlockEditorRow({
   onMoveUp?: () => void;
   onMoveDown?: () => void;
   onUploadFile: (file: File, kind: "image" | "video" | "audio") => void;
+  uploading?: boolean;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -710,10 +742,16 @@ function BlockEditorRow({
         {block.url ? (
           <div className="relative">
             <img src={block.url} alt="" className="max-h-64 w-full rounded-md object-cover" />
+            {uploading && (
+              <div className="absolute inset-0 flex items-center justify-center rounded-md bg-black/40">
+                <span className="font-mono text-xs text-white">Uploading…</span>
+              </div>
+            )}
             <button
               type="button"
               onClick={() => onChange({ url: "" })}
-              className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-black/50 text-white hover:bg-black/70"
+              disabled={uploading}
+              className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-black/50 text-white hover:bg-black/70 disabled:opacity-50"
             >
               ✕
             </button>
@@ -722,7 +760,8 @@ function BlockEditorRow({
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
-            className="flex h-28 w-full items-center justify-center gap-2 rounded-md border-2 border-dashed border-zinc-200 bg-zinc-50 font-mono text-xs text-zinc-400 hover:border-indigo-400 hover:text-indigo-600"
+            disabled={uploading}
+            className="flex h-28 w-full items-center justify-center gap-2 rounded-md border-2 border-dashed border-zinc-200 bg-zinc-50 font-mono text-xs text-zinc-400 hover:border-indigo-400 hover:text-indigo-600 disabled:opacity-60"
           >
             Click to upload an image
           </button>
@@ -735,6 +774,7 @@ function BlockEditorRow({
           onChange={(e) => {
             const file = e.target.files?.[0];
             if (file) onUploadFile(file, "image");
+            e.target.value = "";
           }}
         />
         <input
