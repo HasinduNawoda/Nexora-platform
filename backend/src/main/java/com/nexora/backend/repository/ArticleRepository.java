@@ -5,6 +5,7 @@ import com.nexora.backend.entity.ArticleStatus;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -46,6 +47,10 @@ public interface ArticleRepository extends JpaRepository<Article, Long> {
     @EntityGraph(attributePaths = "categories")
     @Query("SELECT a FROM Article a WHERE a.id IN :ids AND a.status = :status")
     List<Article> findByIdInAndStatusWithCategories(@Param("ids") Collection<Long> ids, @Param("status") ArticleStatus status);
+
+    @Modifying
+    @Query("UPDATE Article a SET a.commentCount = :count WHERE a.id = :id")
+    int updateCommentCount(@Param("id") Long id, @Param("count") long count);
 
     /**
      * Indexed PostgreSQL full-text search using the article.search_vector tsvector column + GIN index.

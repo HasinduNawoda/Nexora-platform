@@ -203,6 +203,8 @@ class CommentControllerSecurityIntegrationTest {
         verify(interactionRepository).save(interactionCaptor.capture());
         assertEquals(InteractionType.COMMENT, interactionCaptor.getValue().getEventType());
         assertEquals(2L, publishedArticle.getCommentCount());
+        verify(articleRepository).updateCommentCount(10L, 2L);
+        verify(articleRepository, never()).save(any(Article.class));
     }
 
     @Test

@@ -105,8 +105,9 @@ public class CommentService {
         }
 
         ArticleComment saved = commentRepository.save(comment);
-        article.setCommentCount(commentRepository.countByArticleId(article.getId()));
-        articleRepository.save(article);
+        long updatedCount = commentRepository.countByArticleId(article.getId());
+        article.setCommentCount(updatedCount);
+        articleRepository.updateCommentCount(article.getId(), updatedCount);
 
         return toResponse(saved, auth);
     }
@@ -128,7 +129,7 @@ public class CommentService {
         commentRepository.delete(comment);
         long updatedCount = commentRepository.countByArticleId(article.getId());
         article.setCommentCount(updatedCount);
-        articleRepository.save(article);
+        articleRepository.updateCommentCount(article.getId(), updatedCount);
         return updatedCount;
     }
 

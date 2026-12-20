@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.util.Arrays;
+import java.util.List;
 import java.util.stream.Collectors;
 
 /**
@@ -43,17 +44,35 @@ public class UserInteractionConstraintInitializer implements ApplicationRunner {
             return;
         }
 
+        String regclass = jdbcTemplate.queryForObject("SELECT to_regclass('user_article_interaction')::text", String.class);
+        if (regclass == null) {
+            log.debug("Skipping interaction constraint check: table user_article_interaction does not exist yet.");
+            return;
+        }
+
+        List<String> constraintNames = jdbcTemplate.queryForList(
+                "SELECT con.conname FROM pg_constraint con " +
+                        "JOIN pg_class rel ON rel.oid = con.conrelid " +
+                        "WHERE rel.relname = 'user_article_interaction' " +
+                        "AND con.contype = 'c' " +
+                        "AND pg_get_constraintdef(con.oid) ILIKE '%event_type%'",
+                String.class
+        );
+
+        for (String name : constraintNames) {
+            if (name == null || name.isBlank()) continue;
+            String quoted = "\"" + name.replace("\"", "\"\"") + "\"";
+            jdbcTemplate.execute("ALTER TABLE user_article_interaction DROP CONSTRAINT IF EXISTS " + quoted);
+        }
+
         String allowedValues = Arrays.stream(InteractionType.values())
                 .map(type -> "'" + type.name() + "'")
                 .collect(Collectors.joining(", "));
 
         jdbcTemplate.execute(
-                "ALTER TABLE user_article_interaction DROP CONSTRAINT IF EXISTS user_article_interaction_event_type_check"
-        );
-        jdbcTemplate.execute(
                 "ALTER TABLE user_article_interaction ADD CONSTRAINT user_article_interaction_event_type_check " +
                         "CHECK (event_type IN (" + allowedValues + "))"
         );
-        log.info("Verified PostgreSQL CHECK constraint on user_article_interaction.event_type.");
+        log.info("Verified PostgreSQL CHECK constraint on user_article_interaction.event_type (dropped {} old constraint(s)).", constraintNames.size());
     }
 }
