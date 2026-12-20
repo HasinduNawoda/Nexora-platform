@@ -51,15 +51,36 @@ function RichTextBody({ text, paragraphClassName }: { text: string; paragraphCla
       continue;
     }
 
-    if (/^\d+\.\s+/.test(trimmed)) {
+    const orderedMatch = trimmed.match(/^(\d+)\.\s+(.*)$/);
+    if (orderedMatch) {
+      const startNum = Number(orderedMatch[1]);
       const items: string[] = [];
-      while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
-        items.push(lines[i].trim().replace(/^\d+\.\s+/, ""));
-        i++;
+      while (i < lines.length) {
+        const curMatch = lines[i].trim().match(/^\d+\.\s+(.*)$/);
+        if (curMatch) {
+          items.push(curMatch[1]);
+          i++;
+          continue;
+        }
+        if (!lines[i].trim()) {
+          let lookahead = i + 1;
+          while (lookahead < lines.length && !lines[lookahead].trim()) {
+            lookahead++;
+          }
+          if (lookahead < lines.length && /^\d+\.\s+/.test(lines[lookahead].trim())) {
+            i = lookahead;
+            continue;
+          }
+        }
+        break;
       }
       const key = `blk-${blockIdx++}`;
       elements.push(
-        <ol key={key} className={`list-decimal space-y-1.5 pl-6 text-slate-700 ${paragraphClassName}`}>
+        <ol
+          key={key}
+          start={startNum !== 1 ? startNum : undefined}
+          className={`list-decimal space-y-1.5 pl-6 text-slate-700 ${paragraphClassName}`}
+        >
           {items.map((item, idx) => (
             <li key={`${key}-li-${idx}`}>{renderInline(item, `${key}-li-${idx}`)}</li>
           ))}
@@ -70,9 +91,24 @@ function RichTextBody({ text, paragraphClassName }: { text: string; paragraphCla
 
     if (/^[-*]\s+/.test(trimmed)) {
       const items: string[] = [];
-      while (i < lines.length && /^[-*]\s+/.test(lines[i].trim())) {
-        items.push(lines[i].trim().replace(/^[-*]\s+/, ""));
-        i++;
+      while (i < lines.length) {
+        const curTrimmed = lines[i].trim();
+        if (/^[-*]\s+/.test(curTrimmed)) {
+          items.push(curTrimmed.replace(/^[-*]\s+/, ""));
+          i++;
+          continue;
+        }
+        if (!curTrimmed) {
+          let lookahead = i + 1;
+          while (lookahead < lines.length && !lines[lookahead].trim()) {
+            lookahead++;
+          }
+          if (lookahead < lines.length && /^[-*]\s+/.test(lines[lookahead].trim())) {
+            i = lookahead;
+            continue;
+          }
+        }
+        break;
       }
       const key = `blk-${blockIdx++}`;
       elements.push(
