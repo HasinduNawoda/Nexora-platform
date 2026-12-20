@@ -242,24 +242,57 @@ const { articles } = useArticles();
     }
   };
 
+  const uploadDataUrl = async (dataUrl: string, namePrefix: string): Promise<string> => {
+    const res = await fetch(dataUrl);
+    const blob = await res.blob();
+    const ext = blob.type.split("/")[1]?.split(";")[0]?.replace(/[^a-z0-9]/gi, "") || "png";
+    const file = new File([blob], `${namePrefix}.${ext}`, { type: blob.type || "image/png" });
+    const { url } = await api.upload("/admin/upload", file);
+    return url;
+  };
+
   const handleSave = async (publishNow?: boolean) => {
     setError(null);
     setSaving(true);
     const status: ArticleStatus = publishNow ? "PUBLISHED" : form.status;
 
     try {
+      // Migrate any legacy inline base64 data:image URLs to uploaded storage URLs
+      // so content stays compact and renders in ArticleBody.
+      let migratedBlocks = false;
+      const blocksToSave = await Promise.all(
+        form.blocks.map(async (b, idx) => {
+          if (b.type === "image" && b.url.startsWith("data:image/")) {
+            migratedBlocks = true;
+            const url = await uploadDataUrl(b.url, `article-image-${idx}`);
+            return { ...b, url };
+          }
+          return b;
+        })
+      );
+
+      let imagePreviewToSave = form.imagePreview;
+      if (imagePreviewToSave && imagePreviewToSave.startsWith("data:image/")) {
+        imagePreviewToSave = await uploadDataUrl(imagePreviewToSave, "featured-image");
+        set("imagePreview", imagePreviewToSave);
+      }
+
+      if (migratedBlocks) {
+        set("blocks", blocksToSave);
+      }
+
       const savedArticle = await saveArticle({
         id: isEdit && id ? Number(id) : undefined,
         title: form.title,
         slug: form.slug,
         categoryIds: form.categoryIds,
         excerpt: form.excerpt,
-        content: form.blocks,
+        content: blocksToSave,
         author: form.author,
         status,
         metaTitle: form.metaTitle,
         metaDescription: form.metaDescription,
-        imagePath: form.imagePreview,
+        imagePath: imagePreviewToSave,
       });
       set("status", status);
       setSaving(false);

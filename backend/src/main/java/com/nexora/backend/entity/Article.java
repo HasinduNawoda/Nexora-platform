@@ -28,7 +28,7 @@ public class Article {
 
     @Column(columnDefinition = "TEXT")
     @NotBlank(message = "Content is required")
-    @Size(max = 200000, message = "Content exceeds maximum length")
+    @Size(max = 5000000, message = "Content exceeds maximum length")
     private String content;
 
     @Size(max = 120, message = "Author must be under 120 characters")
