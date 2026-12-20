@@ -1,5 +1,133 @@
+import type { ReactNode } from "react";
 import type { ContentBlock, ReadingFontSize } from "../types";
 import { useReaderSettings } from "../lib/readerSettings";
+import { renderInline } from "../lib/richText";
+
+function renderLinesWithBreaks(lines: string[], keyPrefix: string): ReactNode[] {
+  const out: ReactNode[] = [];
+  lines.forEach((line, i) => {
+    if (i > 0) out.push(<br key={`${keyPrefix}-br-${i}`} />);
+    out.push(...renderInline(line, `${keyPrefix}-l${i}`));
+  });
+  return out;
+}
+
+/**
+ * Renders multi-line paragraph block content with support for Markdown headings,
+ * ordered/unordered lists, blockquotes, line breaks, and inline formatting/links.
+ */
+function RichTextBody({ text, paragraphClassName }: { text: string; paragraphClassName: string }) {
+  const lines = text.replace(/\r\n?/g, "\n").split("\n");
+  const elements: ReactNode[] = [];
+  let i = 0;
+  let blockIdx = 0;
+
+  while (i < lines.length) {
+    const line = lines[i];
+    const trimmed = line.trim();
+
+    if (!trimmed) {
+      i++;
+      continue;
+    }
+
+    const headingMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
+    if (headingMatch) {
+      const level = headingMatch[1].length;
+      const content = headingMatch[2];
+      const key = `blk-${blockIdx++}`;
+      const sizeClass =
+        level === 1
+          ? "text-xl sm:text-2xl"
+          : level === 2
+            ? "text-lg sm:text-xl"
+            : "text-base sm:text-lg";
+      elements.push(
+        <h4 key={key} className={`pt-2 font-display font-bold text-[#0B0F1A] ${sizeClass}`}>
+          {renderInline(content, key)}
+        </h4>
+      );
+      i++;
+      continue;
+    }
+
+    if (/^\d+\.\s+/.test(trimmed)) {
+      const items: string[] = [];
+      while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
+        items.push(lines[i].trim().replace(/^\d+\.\s+/, ""));
+        i++;
+      }
+      const key = `blk-${blockIdx++}`;
+      elements.push(
+        <ol key={key} className={`list-decimal space-y-1.5 pl-6 text-slate-700 ${paragraphClassName}`}>
+          {items.map((item, idx) => (
+            <li key={`${key}-li-${idx}`}>{renderInline(item, `${key}-li-${idx}`)}</li>
+          ))}
+        </ol>
+      );
+      continue;
+    }
+
+    if (/^[-*]\s+/.test(trimmed)) {
+      const items: string[] = [];
+      while (i < lines.length && /^[-*]\s+/.test(lines[i].trim())) {
+        items.push(lines[i].trim().replace(/^[-*]\s+/, ""));
+        i++;
+      }
+      const key = `blk-${blockIdx++}`;
+      elements.push(
+        <ul key={key} className={`list-disc space-y-1.5 pl-6 text-slate-700 ${paragraphClassName}`}>
+          {items.map((item, idx) => (
+            <li key={`${key}-li-${idx}`}>{renderInline(item, `${key}-li-${idx}`)}</li>
+          ))}
+        </ul>
+      );
+      continue;
+    }
+
+    if (trimmed.startsWith("> ")) {
+      const quoteLines: string[] = [];
+      while (i < lines.length && lines[i].trim().startsWith("> ")) {
+        quoteLines.push(lines[i].trim().slice(2));
+        i++;
+      }
+      const key = `blk-${blockIdx++}`;
+      elements.push(
+        <blockquote
+          key={key}
+          className={`border-l-2 border-indigo-400 pl-4 italic text-slate-600 ${paragraphClassName}`}
+        >
+          {renderLinesWithBreaks(quoteLines, key)}
+        </blockquote>
+      );
+      continue;
+    }
+
+    const paraLines: string[] = [];
+    while (i < lines.length) {
+      const cur = lines[i].trim();
+      if (
+        !cur ||
+        /^(#{1,4})\s+/.test(cur) ||
+        /^\d+\.\s+/.test(cur) ||
+        /^[-*]\s+/.test(cur) ||
+        cur.startsWith("> ")
+      ) {
+        break;
+      }
+      paraLines.push(lines[i]);
+      i++;
+    }
+    const key = `blk-${blockIdx++}`;
+    elements.push(
+      <p key={key} className={`text-slate-700 ${paragraphClassName}`}>
+        {renderLinesWithBreaks(paraLines, key)}
+      </p>
+    );
+  }
+
+  return <div className="space-y-3">{elements}</div>;
+}
 
 function isSafeMediaUrl(raw?: string): boolean {
   if (!raw) return false;
@@ -54,14 +182,16 @@ export default function ArticleBody({ blocks }: { blocks: ContentBlock[] }) {
           case "heading":
             return (
               <h3 key={block.id} className={`font-display font-bold text-[#0B0F1A] ${HEADING_SIZE_CLASS[readingFontSize]}`}>
-                {block.text}
+                {renderInline(block.text, `h-${block.id}`)}
               </h3>
             );
           case "paragraph":
             return (
-              <p key={block.id} className={`text-slate-700 ${PARAGRAPH_SIZE_CLASS[readingFontSize]}`}>
-                {block.text}
-              </p>
+              <RichTextBody
+                key={block.id}
+                text={block.text}
+                paragraphClassName={PARAGRAPH_SIZE_CLASS[readingFontSize]}
+              />
             );
           case "image":
             if (!isSafeMediaUrl(block.url)) return null;

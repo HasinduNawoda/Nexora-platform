@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import AdminLayout from "../../components/admin/AdminLayout";
+import RichTextBlockInput from "../../components/admin/RichTextBlockInput";
 import ArticleBody from "../../components/ArticleBody";
 import type { ArticleStatus, ContentBlock } from "../../types";
 import { saveArticle, useArticles } from "../../lib/store";
@@ -379,8 +380,8 @@ const { articles } = useArticles();
               </div>
 
               <p className="mb-4 text-xs text-zinc-400">
-                Write a paragraph, then use "+" to drop in a heading, image, video, or audio wherever you need it —
-                then keep writing below it.
+                Write or paste Markdown (headings, lists, links), or highlight any text to format it (bold, italic,
+                underline, link). Use "+" to drop in a heading, image, video, or audio anywhere.
               </p>
 
               <BlockInserter onPick={(type) => insertBlockAfter("start", type)} label="Add block at top" />
@@ -402,7 +403,7 @@ const { articles } = useArticles();
                 ))}
               </div>
 
-              {form.blocks.some((b) => "url" in b && b.url) && (
+              {hasBody && (
                 <div className="mt-6 border-t border-zinc-100 pt-4">
                   <p className="mb-2 font-mono text-[11px] uppercase tracking-widest text-zinc-400">Preview</p>
                   <ArticleBody blocks={form.blocks} />
@@ -725,12 +726,10 @@ function BlockEditorRow({
 
   if (block.type === "paragraph") {
     return chrome(
-      <textarea
-        rows={4}
+      <RichTextBlockInput
         value={block.text}
-        onChange={(e) => onChange({ text: e.target.value })}
+        onChange={(text) => onChange({ text })}
         placeholder="Write a paragraph…"
-        className="w-full resize-y rounded-md border border-zinc-200 px-3 py-2 text-sm leading-relaxed text-zinc-700 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
       />,
       "Text"
     );
