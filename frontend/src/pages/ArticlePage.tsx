@@ -19,6 +19,19 @@ import {
 } from "../lib/userApi";
 import HighlightAskPill from "../components/chat/HighlightAskPill";
 
+function formatCommentError(err: unknown, fallback: string): string {
+  if (!(err instanceof Error) || !err.message) return fallback;
+  try {
+    const parsed = JSON.parse(err.message) as Record<string, unknown>;
+    if (parsed && typeof parsed.error === "string" && parsed.error.trim().length > 0) {
+      return parsed.error;
+    }
+  } catch {
+    // Plain-text error message; fall through.
+  }
+  return err.message;
+}
+
 export default function ArticlePage() {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
@@ -45,10 +58,10 @@ export default function ArticlePage() {
 
   useEffect(() => {
     if (loading) {
-      document.title = "Loadingâ€¦ â€” Nexora";
+      document.title = "Loading… — Nexora";
       return;
     }
-    document.title = article ? `${article.metaTitle || article.title} â€” Nexora` : "Article not found â€” Nexora";
+    document.title = article ? `${article.metaTitle || article.title} — Nexora` : "Article not found — Nexora";
   }, [article, loading]);
 
   const { setActiveArticle } = useEma();
@@ -221,7 +234,7 @@ export default function ArticlePage() {
       setCommentTotal(res.totalElements);
       void fetchArticles();
     } catch (err) {
-      setCommentError(err instanceof Error ? err.message : "Failed to post comment.");
+      setCommentError(formatCommentError(err, "Failed to post comment."));
     } finally {
       setCommentSubmitting(false);
     }
@@ -241,7 +254,7 @@ export default function ArticlePage() {
       setCommentTotal(res.totalElements);
       void fetchArticles();
     } catch (err) {
-      setCommentError(err instanceof Error ? err.message : "Failed to delete comment.");
+      setCommentError(formatCommentError(err, "Failed to delete comment."));
     } finally {
       setDeletingCommentId(null);
     }
@@ -372,13 +385,13 @@ export default function ArticlePage() {
         <div className="mb-8 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-6 font-mono text-xs text-slate-400">
           <div className="flex flex-wrap items-center gap-3">
           {article.author && <span className="text-slate-600">{article.author}</span>}
-          {article.author && <span aria-hidden="true">Â·</span>}
+          {article.author && <span aria-hidden="true">·</span>}
           <span>{article.date}</span>
-          <span aria-hidden="true">Â·</span>
+          <span aria-hidden="true">·</span>
           <span>{article.readTime} read</span>
-          <span aria-hidden="true">Â·</span>
+          <span aria-hidden="true">·</span>
           <span>{article.views} views</span>
-          <span aria-hidden="true">Â·</span>
+          <span aria-hidden="true">·</span>
           <a href="#comments" className="transition-colors hover:text-slate-700">
             {commentTotal ?? article.commentCount ?? 0}{" "}
             {(commentTotal ?? article.commentCount ?? 0) === 1 ? "comment" : "comments"}
@@ -398,7 +411,7 @@ export default function ArticlePage() {
                     : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
                 }`}
               >
-                {liked ? "â™¥ Liked" : "â™¡ Like"}
+                {liked ? "♥ Liked" : "♡ Like"}
               </button>
               <button
                 type="button"
@@ -411,7 +424,7 @@ export default function ArticlePage() {
                     : "nexora-border-pill text-slate-600"
                 }`}
               >
-                {bookmarked ? "â˜… Saved" : "â˜† Save"}
+                {bookmarked ? "★ Saved" : "☆ Save"}
               </button>
             </div>
           )}
@@ -508,7 +521,7 @@ export default function ArticlePage() {
                           </span>
                         )}
                         <span className="text-slate-300" aria-hidden="true">
-                          Â·
+                          ·
                         </span>
                         <time dateTime={c.createdAt} className="text-slate-400">
                           {new Date(c.createdAt).toLocaleDateString(undefined, {
