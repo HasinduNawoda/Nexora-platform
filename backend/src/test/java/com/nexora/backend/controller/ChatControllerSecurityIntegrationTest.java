@@ -213,7 +213,7 @@ class ChatControllerSecurityIntegrationTest {
     void ignoresSpoofedCfConnectingIpWhenTrustProxyHeadersIsFalseAndRateLimitsRealRemoteAddr() throws Exception {
         String realClientIp = "198.51.100.77";
 
-        for (int i = 1; i <= 20; i++) {
+        for (int i = 1; i <= ChatRateLimiter.MAX_REQUESTS_PER_IP_PER_MINUTE; i++) {
             String spoofedIp = "203.0.113." + i;
             mockMvc.perform(post("/api/chat")
                             .with(req -> {

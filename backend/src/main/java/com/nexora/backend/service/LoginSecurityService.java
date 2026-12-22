@@ -1,8 +1,10 @@
 package com.nexora.backend.service;
 
 import com.nexora.backend.exception.RateLimitExceededException;
+import com.nexora.backend.security.SecurityStateStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -62,18 +64,28 @@ public class LoginSecurityService {
     }
 
     private final Clock clock;
+    private final SecurityStateStore stateStore;
     private final Map<String, Long> quarantinedIps = new LinkedHashMap<>(256, 0.75f, true);
     private final Map<String, Deque<Long>> loginIpWindows = new LinkedHashMap<>(256, 0.75f, true);
     private final Map<String, FailedTracker> failedAttempts = new LinkedHashMap<>(256, 0.75f, true);
     private final Deque<SecurityEvent> recentEvents = new ArrayDeque<>(MAX_SECURITY_EVENTS);
 
     @Autowired
+    public LoginSecurityService(ObjectProvider<SecurityStateStore> stateStoreProvider) {
+        this(Clock.systemUTC(), stateStoreProvider != null ? stateStoreProvider.getIfAvailable() : null);
+    }
+
     public LoginSecurityService() {
-        this(Clock.systemUTC());
+        this(Clock.systemUTC(), null);
     }
 
     LoginSecurityService(Clock clock) {
+        this(clock, null);
+    }
+
+    LoginSecurityService(Clock clock, SecurityStateStore stateStore) {
         this.clock = clock;
+        this.stateStore = stateStore;
     }
 
     /**
@@ -84,11 +96,20 @@ public class LoginSecurityService {
         String ip = normalizeKey(clientIp);
 
         Long banUntil = quarantinedIps.get(ip);
+        if (banUntil == null && stateStore != null) {
+            banUntil = stateStore.getExpiryIfActive("quarantine:" + ip, now);
+            if (banUntil != null) {
+                quarantinedIps.put(ip, banUntil);
+            }
+        }
         if (banUntil != null) {
             if (now < banUntil) {
                 throw new RateLimitExceededException("Access temporarily blocked due to suspicious activity.");
             }
             quarantinedIps.remove(ip);
+            if (stateStore != null) {
+                stateStore.deleteKey("quarantine:" + ip);
+            }
         }
 
         String lockoutKey = buildLockoutKey(ip, username);
@@ -98,6 +119,8 @@ public class LoginSecurityService {
                 throw new RateLimitExceededException("Too many failed login attempts. Please try again later.");
             }
             failedAttempts.remove(lockoutKey);
+        } else if (stateStore != null && stateStore.getExpiryIfActive("lockout:" + lockoutKey, now) != null) {
+            throw new RateLimitExceededException("Too many failed login attempts. Please try again later.");
         }
 
         String globalUserKey = buildLockoutKey("GLOBAL", username);
@@ -140,6 +163,9 @@ public class LoginSecurityService {
         tracker.failures++;
         if (tracker.failures >= MAX_FAILED_ATTEMPTS) {
             tracker.lockedUntilMs = now + LOCKOUT_DURATION_MS;
+            if (stateStore != null) {
+                stateStore.putExpiry("lockout:" + key, tracker.lockedUntilMs);
+            }
             recordEventInternal("BRUTE_FORCE_LOCKOUT", clientIp, "/api/auth/login", null, username, now);
             log.warn("[SECURITY LOCKOUT] Locked login for ip={} user={}", sanitizeLog(clientIp), sanitizeLog(username));
         }
@@ -166,8 +192,12 @@ public class LoginSecurityService {
     }
 
     public synchronized void recordSuccessfulLogin(String clientIp, String username) {
-        failedAttempts.remove(buildLockoutKey(normalizeKey(clientIp), username));
+        String key = buildLockoutKey(normalizeKey(clientIp), username);
+        failedAttempts.remove(key);
         failedAttempts.remove(buildLockoutKey("GLOBAL", username));
+        if (stateStore != null) {
+            stateStore.deleteKey("lockout:" + key);
+        }
     }
 
     /**
@@ -181,8 +211,12 @@ public class LoginSecurityService {
             String attemptedUsername) {
         long now = clock.millis();
         String ip = normalizeKey(clientIp);
+        long banUntil = now + HONEYPOT_BAN_DURATION_MS;
         evictIfNeeded(quarantinedIps, MAX_TRACKED_KEYS);
-        quarantinedIps.put(ip, now + HONEYPOT_BAN_DURATION_MS);
+        quarantinedIps.put(ip, banUntil);
+        if (stateStore != null) {
+            stateStore.putExpiry("quarantine:" + ip, banUntil);
+        }
 
         recordEventInternal(triggerType, ip, path, userAgent, attemptedUsername, now);
         log.warn(

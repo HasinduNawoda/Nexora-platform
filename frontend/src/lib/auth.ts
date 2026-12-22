@@ -25,7 +25,7 @@ export function isSafeAvatarUrl(raw?: string | null): boolean {
   }
   try {
     const parsed = new URL(trimmed);
-    return parsed.protocol === "https:" || parsed.protocol === "http:";
+    return parsed.protocol === "https:";
   } catch {
     return false;
   }

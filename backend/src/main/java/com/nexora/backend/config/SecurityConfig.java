@@ -27,12 +27,15 @@ public class SecurityConfig {
 
     private final JwtFilter jwtFilter;
     private final String originVerifySecret;
+    private final boolean originVerifyRequired;
 
     public SecurityConfig(
             JwtFilter jwtFilter,
-            @Value("${security.origin-verify-secret:}") String originVerifySecret) {
+            @Value("${security.origin-verify-secret:}") String originVerifySecret,
+            @Value("${security.origin-verify-required:false}") boolean originVerifyRequired) {
         this.jwtFilter = jwtFilter;
         this.originVerifySecret = originVerifySecret;
+        this.originVerifyRequired = originVerifyRequired;
     }
 
     @Bean
@@ -113,7 +116,7 @@ public class SecurityConfig {
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
-                .addFilterBefore(new OriginVerifyFilter(originVerifySecret), JwtFilter.class);
+                .addFilterBefore(new OriginVerifyFilter(originVerifySecret, originVerifyRequired), JwtFilter.class);
 
         return http.build();
     }

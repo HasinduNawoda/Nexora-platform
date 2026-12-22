@@ -21,12 +21,18 @@ public class OriginVerifyFilter extends OncePerRequestFilter {
     public static final String ORIGIN_VERIFY_HEADER = "X-Origin-Verify";
 
     private final byte[] expectedSecretBytes;
+    private final boolean requireSecret;
 
     public OriginVerifyFilter(String expectedSecret) {
+        this(expectedSecret, false);
+    }
+
+    public OriginVerifyFilter(String expectedSecret, boolean requireSecret) {
         String trimmed = expectedSecret != null ? expectedSecret.trim() : "";
         this.expectedSecretBytes = trimmed.isEmpty()
                 ? null
                 : trimmed.getBytes(StandardCharsets.UTF_8);
+        this.requireSecret = requireSecret;
     }
 
     @Override
@@ -35,13 +41,17 @@ public class OriginVerifyFilter extends OncePerRequestFilter {
             @NonNull HttpServletResponse response,
             @NonNull FilterChain filterChain) throws ServletException, IOException {
 
-        if (expectedSecretBytes == null) {
+        String path = request.getRequestURI();
+        if ("/actuator/health".equals(path) || (path != null && path.startsWith("/actuator/health/"))) {
             filterChain.doFilter(request, response);
             return;
         }
 
-        String path = request.getRequestURI();
-        if ("/actuator/health".equals(path) || (path != null && path.startsWith("/actuator/health/"))) {
+        if (expectedSecretBytes == null) {
+            if (requireSecret) {
+                reject(response);
+                return;
+            }
             filterChain.doFilter(request, response);
             return;
         }

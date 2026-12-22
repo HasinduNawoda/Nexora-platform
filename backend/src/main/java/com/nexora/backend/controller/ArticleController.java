@@ -5,8 +5,10 @@ import com.nexora.backend.entity.ArticleStatus;
 import com.nexora.backend.entity.Category;
 import com.nexora.backend.repository.ArticleRepository;
 import com.nexora.backend.repository.CategoryRepository;
+import com.nexora.backend.security.ArticleContentSanitizer;
 import com.nexora.backend.security.ClientIpUtils;
 import com.nexora.backend.security.SecurityRoles;
+import com.nexora.backend.security.SecurityStateStore;
 import com.nexora.backend.service.ArticleIndexingService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -43,6 +45,12 @@ public class ArticleController {
     @Autowired(required = false)
     private ArticleIndexingService articleIndexingService;
 
+    @Autowired(required = false)
+    private ArticleContentSanitizer contentSanitizer;
+
+    @Autowired(required = false)
+    private SecurityStateStore securityStateStore;
+
     @Value("${chat.trust-proxy-headers:false}")
     private boolean trustProxyHeaders;
 
@@ -66,14 +74,20 @@ public class ArticleController {
         String ip = ClientIpUtils.resolve(request, trustProxyHeaders);
         String key = ip + "|" + slug;
         long now = System.currentTimeMillis();
+        if (securityStateStore != null && securityStateStore.getExpiryIfActive("view:" + key, now) != null) {
+            return false;
+        }
         synchronized (recentViews) {
             Long lastViewed = recentViews.get(key);
             if (lastViewed != null && (now - lastViewed) < VIEW_COOLDOWN_MS) {
                 return false;
             }
             recentViews.put(key, now);
-            return true;
         }
+        if (securityStateStore != null) {
+            securityStateStore.putExpiry("view:" + key, now + VIEW_COOLDOWN_MS);
+        }
+        return true;
     }
 
     private String escapeLikeWildcards(String input) {
@@ -91,10 +105,10 @@ public class ArticleController {
             return trimmed;
         }
         String lower = trimmed.toLowerCase(java.util.Locale.ROOT);
-        if (lower.startsWith("https://") || lower.startsWith("http://")) {
+        if (lower.startsWith("https://")) {
             return trimmed;
         }
-        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Image path must be a relative path or http(s) URL");
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Image path must be a relative path or https:// URL");
     }
 
     // The frontend only sends {id} placeholders for categories, not full
@@ -161,6 +175,10 @@ public class ArticleController {
         article.setId(null);
         article.setViews(0L);
         article.setCommentCount(0L);
+        if (contentSanitizer != null) {
+            article.setExcerpt(contentSanitizer.sanitizePlainText(article.getExcerpt()));
+            article.setContent(contentSanitizer.sanitizeContent(article.getContent()));
+        }
         article.setImagePath(sanitizeImagePath(article.getImagePath()));
         article.setCategories(resolveCategories(article.getCategories()));
         Article saved = articleRepository.save(article);
@@ -177,8 +195,13 @@ public class ArticleController {
                 .map(article -> {
                     article.setTitle(updatedArticle.getTitle());
                     article.setSlug(updatedArticle.getSlug());
-                    article.setExcerpt(updatedArticle.getExcerpt());
-                    article.setContent(updatedArticle.getContent());
+                    if (contentSanitizer != null) {
+                        article.setExcerpt(contentSanitizer.sanitizePlainText(updatedArticle.getExcerpt()));
+                        article.setContent(contentSanitizer.sanitizeContent(updatedArticle.getContent()));
+                    } else {
+                        article.setExcerpt(updatedArticle.getExcerpt());
+                        article.setContent(updatedArticle.getContent());
+                    }
                     article.setAuthor(updatedArticle.getAuthor());
                     article.setDate(updatedArticle.getDate());
                     article.setReadTime(updatedArticle.getReadTime());

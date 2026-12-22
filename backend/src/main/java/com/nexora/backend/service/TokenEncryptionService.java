@@ -42,13 +42,6 @@ public class TokenEncryptionService {
         }
     }
 
-    private SecretKeySpec getLegacyKey() {
-        byte[] keyBytes = requireConfiguredKey().getBytes(StandardCharsets.UTF_8);
-        byte[] key = new byte[32];
-        System.arraycopy(keyBytes, 0, key, 0, Math.min(keyBytes.length, 32));
-        return new SecretKeySpec(key, "AES");
-    }
-
     public String encrypt(String plaintext) {
         if (plaintext == null || plaintext.isEmpty()) {
             return null;
@@ -80,9 +73,11 @@ public class TokenEncryptionService {
             return null;
         }
         try {
-            boolean isV2 = ciphertext.startsWith(V2_PREFIX);
-            String rawPayload = isV2 ? ciphertext.substring(V2_PREFIX.length()) : ciphertext;
-            SecretKeySpec keySpec = isV2 ? getDerivedKey() : getLegacyKey();
+            if (!ciphertext.startsWith(V2_PREFIX)) {
+                throw new IllegalArgumentException("Unsupported encrypted token format");
+            }
+            String rawPayload = ciphertext.substring(V2_PREFIX.length());
+            SecretKeySpec keySpec = getDerivedKey();
 
             byte[] combined = Base64.getDecoder().decode(rawPayload);
             if (combined.length <= IV_LENGTH) {

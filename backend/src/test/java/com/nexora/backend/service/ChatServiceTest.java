@@ -153,13 +153,14 @@ class ChatServiceTest {
     @Test
     void rateLimiterBlocksPerIpAndGlobalTrafficCaps() {
         ChatRateLimiter limiter = new ChatRateLimiter();
-        for (int i = 0; i < 20; i++) {
+        for (int i = 0; i < ChatRateLimiter.MAX_REQUESTS_PER_IP_PER_MINUTE; i++) {
             limiter.checkAllowed("127.0.0.1");
         }
         assertThrows(RateLimitExceededException.class, () -> limiter.checkAllowed("127.0.0.1"));
 
-        // Different IPs can still send up to global window cap (180 total including the 20 above).
-        for (int i = 0; i < 160; i++) {
+        // Different IPs can still send up to global minute cap.
+        int remaining = ChatRateLimiter.MAX_GLOBAL_REQUESTS_PER_MINUTE - ChatRateLimiter.MAX_REQUESTS_PER_IP_PER_MINUTE;
+        for (int i = 0; i < remaining; i++) {
             limiter.checkAllowed("10.0.0." + i);
         }
         assertThrows(RateLimitExceededException.class, () -> limiter.checkAllowed("10.0.1.99"));
