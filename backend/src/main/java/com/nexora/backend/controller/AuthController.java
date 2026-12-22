@@ -150,7 +150,7 @@ public class AuthController {
                 || adminRepository.findByUsernameIgnoreCase(normalized).isPresent()
                 || readerUserRepository.existsByUsernameNormalized(normalized)) {
             return ResponseEntity.status(HttpStatus.CONFLICT)
-                    .body(Map.of("error", "Username is already taken"));
+                    .body(Map.of("error", "Unable to create account with the provided username or email."));
         }
 
         ReaderUser user = new ReaderUser();
@@ -160,7 +160,7 @@ public class AuthController {
             String normalizedEmail = request.getEmail().trim().toLowerCase(Locale.ROOT);
             if (readerUserRepository.findByEmailIgnoreCase(normalizedEmail).isPresent()) {
                 return ResponseEntity.status(HttpStatus.CONFLICT)
-                        .body(Map.of("error", "Email address is already in use"));
+                        .body(Map.of("error", "Unable to create account with the provided username or email."));
             }
             user.setEmail(normalizedEmail);
         }
@@ -183,7 +183,7 @@ public class AuthController {
             return ResponseEntity.status(HttpStatus.CREATED).body(new LoginResponse(token));
         } catch (DataIntegrityViolationException ex) {
             return ResponseEntity.status(HttpStatus.CONFLICT)
-                    .body(Map.of("error", "Username is already taken"));
+                    .body(Map.of("error", "Unable to create account with the provided username or email."));
         }
     }
 

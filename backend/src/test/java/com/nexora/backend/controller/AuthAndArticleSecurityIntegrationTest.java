@@ -342,7 +342,8 @@ class AuthAndArticleSecurityIntegrationTest {
                         .with(req -> { req.setRemoteAddr("203.0.113.10"); return req; }))
                 .andExpect(status().isOk());
 
-        verify(articleRepository, times(1)).save(publishedArticle);
+        verify(articleRepository, times(1)).incrementViews(1L);
+        verify(articleRepository, never()).save(publishedArticle);
     }
 
     @Test
@@ -467,7 +468,7 @@ class AuthAndArticleSecurityIntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.token").value("mock-reader-jwt"));
 
-        // 4. Duplicate username returns 409 Conflict
+        // 4. Duplicate username & duplicate email return identical generic 409 message (no enumeration)
         when(readerUserRepository.existsByUsernameNormalized("alex_dev")).thenReturn(true);
         mockMvc.perform(post("/api/auth/register")
                         .with(req -> { req.setRemoteAddr("198.51.100.204"); return req; })
@@ -476,7 +477,23 @@ class AuthAndArticleSecurityIntegrationTest {
                                 "username", "Alex_Dev",
                                 "password", "StrongReader#2026"
                         ))))
-                .andExpect(status().isConflict());
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Unable to create account with the provided username or email."));
+
+        ReaderUser existingByEmail = new ReaderUser();
+        existingByEmail.setId(99L);
+        when(readerUserRepository.existsByUsernameNormalized("brand_new_user")).thenReturn(false);
+        when(readerUserRepository.findByEmailIgnoreCase("taken@nexora.dev")).thenReturn(Optional.of(existingByEmail));
+        mockMvc.perform(post("/api/auth/register")
+                        .with(req -> { req.setRemoteAddr("198.51.100.207"); return req; })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "username", "brand_new_user",
+                                "email", "taken@nexora.dev",
+                                "password", "StrongReader#2026"
+                        ))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Unable to create account with the provided username or email."));
 
         // 5. Reader login succeeds with USER JWT and rejects wrong password
         mockMvc.perform(post("/api/auth/user/login")
@@ -556,6 +573,7 @@ class AuthAndArticleSecurityIntegrationTest {
         assertNotNull(loginResult.getResponse().getHeader("Set-Cookie"));
 
         jakarta.servlet.http.Cookie adminCookie = new jakarta.servlet.http.Cookie("nexora_session", "valid-admin-jwt");
+        jakarta.servlet.http.Cookie csrfCookie = new jakarta.servlet.http.Cookie("nexora_csrf", "random-csrf-token-xyz");
 
         // GET succeeds with HttpOnly cookie alone
         mockMvc.perform(get("/api/auth/me").cookie(adminCookie))
@@ -570,30 +588,67 @@ class AuthAndArticleSecurityIntegrationTest {
                 "content", "Body"
         ));
         mockMvc.perform(post("/api/articles")
-                        .cookie(adminCookie)
+                        .cookie(adminCookie, csrfCookie)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(articleJson))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error", containsString("CSRF")));
 
-        // Unsafe POST with cookie + X-Nexora-CSRF passes authentication and reaches controller
+        // Unsafe POST with cookie + static dummy header ("1") not matching nexora_csrf cookie must ALSO fail with 403
+        mockMvc.perform(post("/api/articles")
+                        .cookie(adminCookie, csrfCookie)
+                        .header("X-Nexora-CSRF", "1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(articleJson))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error", containsString("CSRF")));
+
+        // Unsafe POST with cookie + matching X-Nexora-CSRF passes authentication and reaches controller
         when(articleRepository.save(any(Article.class))).thenAnswer(inv -> inv.getArgument(0));
         mockMvc.perform(post("/api/articles")
-                        .cookie(adminCookie)
-                        .header("X-Nexora-CSRF", "1")
+                        .cookie(adminCookie, csrfCookie)
+                        .header("X-Nexora-CSRF", "random-csrf-token-xyz")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(articleJson))
                 .andExpect(status().isOk());
 
-        // Logout with cookie + CSRF revokes token and clears cookie
+        // Logout with cookie + matching CSRF revokes token and clears cookie
         jakarta.servlet.http.Cookie logoutCookie = new jakarta.servlet.http.Cookie("nexora_session", "logout-jwt");
         mockMvc.perform(post("/api/auth/logout")
-                        .cookie(logoutCookie)
-                        .header("X-Nexora-CSRF", "1"))
+                        .cookie(logoutCookie, csrfCookie)
+                        .header("X-Nexora-CSRF", "random-csrf-token-xyz"))
                 .andExpect(status().isNoContent())
                 .andExpect(header().string("Set-Cookie", containsString("Max-Age=0")));
 
         mockMvc.perform(get("/api/auth/me").cookie(logoutCookie))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void articlesSummaryAndSitemapEndpointsAvoidFullContentPayload() throws Exception {
+        publishedArticle.setContent("[{\"id\":\"1\",\"type\":\"paragraph\",\"text\":\"Very large article body\"}]");
+
+        mockMvc.perform(get("/api/articles").param("summary", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].slug").value("public-ai-post"))
+                .andExpect(jsonPath("$[0].content").value("[]"));
+
+        // Managed entity content was not mutated by summary copy
+        assertTrue(publishedArticle.getContent().contains("Very large article body"));
+
+        com.nexora.backend.repository.ArticleRepository.SitemapProjection projection =
+                mock(com.nexora.backend.repository.ArticleRepository.SitemapProjection.class);
+        when(projection.getSlug()).thenReturn("public-ai-post");
+        when(projection.getDate()).thenReturn(LocalDate.of(2026, 12, 15));
+        when(articleRepository.findPublishedSitemapEntries(ArticleStatus.PUBLISHED))
+                .thenReturn(List.of(projection));
+
+        mockMvc.perform(get("/api/articles/sitemap"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].slug").value("public-ai-post"))
+                .andExpect(jsonPath("$[0].status").value("PUBLISHED"))
+                .andExpect(jsonPath("$[0].content").doesNotExist());
     }
 }

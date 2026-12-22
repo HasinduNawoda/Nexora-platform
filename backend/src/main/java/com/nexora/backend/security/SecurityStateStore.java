@@ -7,6 +7,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Lightweight PostgreSQL-backed persistence for security rate-limit counters,
@@ -18,8 +19,10 @@ import java.util.List;
 public class SecurityStateStore {
 
     private static final Logger log = LoggerFactory.getLogger(SecurityStateStore.class);
+    private static final int PURGE_EVERY_N_WRITES = 50;
 
     private final JdbcTemplate jdbcTemplate;
+    private final AtomicInteger writeCounter = new AtomicInteger(0);
     private volatile boolean initialized = false;
     private volatile boolean unavailable = false;
 
@@ -97,6 +100,7 @@ public class SecurityStateStore {
                         key, expiresAtMs
                 );
             }
+            maybePurgeExpired(System.currentTimeMillis());
         } catch (Exception ignored) {
         }
     }
@@ -138,6 +142,7 @@ public class SecurityStateStore {
                             newExpiry, key
                     );
                 }
+                maybePurgeExpired(nowMs);
                 return true;
             }
             long currentCount = rows.get(0)[0];
@@ -148,9 +153,16 @@ public class SecurityStateStore {
                     "UPDATE security_kv_state SET num_val = num_val + 1 WHERE state_key = ?",
                     key
             );
+            maybePurgeExpired(nowMs);
             return true;
         } catch (Exception e) {
             return null;
+        }
+    }
+
+    private void maybePurgeExpired(long nowMs) {
+        if (writeCounter.incrementAndGet() % PURGE_EVERY_N_WRITES == 0) {
+            purgeExpired(nowMs);
         }
     }
 

@@ -90,7 +90,8 @@ function withSequentialIndices(list: Article[]): Article[] {
 }
 
 export async function fetchArticles(): Promise<Article[]> {
-  const raw = await api.get<BackendArticle[]>("/articles");
+  const isAdminPath = typeof window !== "undefined" && window.location.pathname.startsWith("/admin");
+  const raw = await api.get<BackendArticle[]>(isAdminPath ? "/articles" : "/articles?summary=true");
   const sorted = raw.map(toFrontend).sort((a, b) => b.id - a.id);
   cache = withSequentialIndices(sorted);
   notifyChange();

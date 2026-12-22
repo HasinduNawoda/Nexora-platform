@@ -9,11 +9,16 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
 public interface ArticleRepository extends JpaRepository<Article, Long> {
+    interface SitemapProjection {
+        String getSlug();
+        LocalDate getDate();
+    }
     Optional<Article> findBySlug(String slug);
 
     Optional<Article> findBySlugAndStatus(String slug, ArticleStatus status);
@@ -51,6 +56,13 @@ public interface ArticleRepository extends JpaRepository<Article, Long> {
     @Modifying
     @Query("UPDATE Article a SET a.commentCount = :count WHERE a.id = :id")
     int updateCommentCount(@Param("id") Long id, @Param("count") long count);
+
+    @Modifying
+    @Query("UPDATE Article a SET a.views = COALESCE(a.views, 0) + 1 WHERE a.id = :id")
+    int incrementViews(@Param("id") Long id);
+
+    @Query("SELECT a.slug AS slug, a.date AS date FROM Article a WHERE a.status = :status ORDER BY a.date DESC, a.id DESC")
+    List<SitemapProjection> findPublishedSitemapEntries(@Param("status") ArticleStatus status);
 
     /**
      * Indexed PostgreSQL full-text search using the article.search_vector tsvector column + GIN index.

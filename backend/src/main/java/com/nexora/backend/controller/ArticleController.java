@@ -19,6 +19,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -111,6 +112,28 @@ public class ArticleController {
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Image path must be a relative path or https:// URL");
     }
 
+    // Build a detached copy so summary/view adjustments never dirty Hibernate-managed entities.
+    private Article copyArticle(Article src, String contentOverride, Long viewsOverride) {
+        Article copy = new Article();
+        copy.setId(src.getId());
+        copy.setTitle(src.getTitle());
+        copy.setSlug(src.getSlug());
+        copy.setExcerpt(src.getExcerpt());
+        copy.setContent(contentOverride != null ? contentOverride : src.getContent());
+        copy.setAuthor(src.getAuthor());
+        copy.setDate(src.getDate());
+        copy.setReadTime(src.getReadTime());
+        copy.setViews(viewsOverride != null ? viewsOverride : src.getViews());
+        copy.setCommentCount(src.getCommentCount());
+        copy.setFeatured(src.isFeatured());
+        copy.setStatus(src.getStatus());
+        copy.setImagePath(src.getImagePath());
+        copy.setMetaTitle(src.getMetaTitle());
+        copy.setMetaDescription(src.getMetaDescription());
+        copy.setCategories(src.getCategories() != null ? new ArrayList<>(src.getCategories()) : new ArrayList<>());
+        return copy;
+    }
+
     // The frontend only sends {id} placeholders for categories, not full
     // Category objects, so we re-resolve them to the real managed entities
     // here rather than trusting the detached objects Jackson builds. This
@@ -124,6 +147,19 @@ public class ArticleController {
                 .map(Category::getId)
                 .collect(Collectors.toList());
         return categoryRepository.findAllById(ids);
+    }
+
+    @GetMapping("/sitemap")
+    public List<Map<String, Object>> getSitemapEntries() {
+        return articleRepository.findPublishedSitemapEntries(ArticleStatus.PUBLISHED).stream()
+                .map(entry -> {
+                    Map<String, Object> item = new LinkedHashMap<>();
+                    item.put("slug", entry.getSlug());
+                    item.put("status", ArticleStatus.PUBLISHED.name());
+                    item.put("date", entry.getDate() != null ? entry.getDate().toString() : null);
+                    return item;
+                })
+                .toList();
     }
 
     @GetMapping("/search")
@@ -144,25 +180,31 @@ public class ArticleController {
 
     // GET all articles (public callers receive only PUBLISHED articles; authenticated admins see drafts too)
     @GetMapping
-    public List<Article> getAllArticles() {
-        if (isAuthenticatedAdmin()) {
-            return articleRepository.findAll();
+    public List<Article> getAllArticles(@RequestParam(defaultValue = "false") boolean summary) {
+        List<Article> list = isAuthenticatedAdmin()
+                ? articleRepository.findAll()
+                : articleRepository.findByStatus(ArticleStatus.PUBLISHED);
+        if (!summary) {
+            return list;
         }
-        return articleRepository.findByStatus(ArticleStatus.PUBLISHED);
+        return list.stream()
+                .map(a -> copyArticle(a, "[]", a.getViews()))
+                .toList();
     }
 
     // GET one article by slug (unpublished drafts are hidden from unauthenticated callers)
     @GetMapping("/{slug}")
+    @Transactional
     public ResponseEntity<Article> getArticleBySlug(@PathVariable String slug, HttpServletRequest httpRequest) {
         var found = isAuthenticatedAdmin()
                 ? articleRepository.findBySlug(slug)
                 : articleRepository.findBySlugAndStatus(slug, ArticleStatus.PUBLISHED);
         return found
                 .map(article -> {
+                    long currentViews = article.getViews() != null ? article.getViews() : 0L;
                     if (shouldIncrementView(httpRequest, slug)) {
-                        long currentViews = article.getViews() != null ? article.getViews() : 0L;
-                        article.setViews(currentViews + 1);
-                        articleRepository.save(article);
+                        articleRepository.incrementViews(article.getId());
+                        return ResponseEntity.ok(copyArticle(article, null, currentViews + 1));
                     }
                     return ResponseEntity.ok(article);
                 })

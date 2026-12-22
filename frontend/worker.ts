@@ -77,7 +77,7 @@ async function buildSitemap(backendOrigin: string | null, originSecret?: string)
       if (originSecret) {
         headers["x-origin-verify"] = originSecret;
       }
-      const res = await fetch(`${backendOrigin}/api/articles`, { headers });
+      const res = await fetch(`${backendOrigin}/api/articles/sitemap`, { headers });
       if (res.ok) {
         const articles: BackendArticle[] = await res.json();
         articleUrls = articles

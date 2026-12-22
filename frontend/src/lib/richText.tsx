@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+const MAX_INLINE_DEPTH = 4;
+
 export function isSafeLinkUrl(raw: string): boolean {
   const trimmed = raw.trim();
   if (!trimmed) return false;
@@ -19,7 +21,11 @@ const LINK_CLASS =
  * Parses inline markdown/rich-text syntax into safe React nodes (no dangerouslySetInnerHTML).
  * Supports: [label](url), **bold**, *italic*, <u>underline</u>, `code`, and bare http(s) URLs.
  */
-export function renderInline(text: string, keyPrefix = "rt"): ReactNode[] {
+export function renderInline(text: string, keyPrefix = "rt", depth = 0): ReactNode[] {
+  if (!text || depth >= MAX_INLINE_DEPTH) {
+    return [text];
+  }
+
   const nodes: ReactNode[] = [];
   let cursor = 0;
   let tokenIdx = 0;
@@ -32,7 +38,7 @@ export function renderInline(text: string, keyPrefix = "rt"): ReactNode[] {
   // 5. Italic: *...*
   // 6. Bare URL: https://... or http://...
   const pattern =
-    /(\[([^\]]+)\]\(([^)\s]+)\)|<u>([\s\S]*?)<\/u>|\*\*([\s\S]+?)\*\*|`([^`]+)`|\*([^*]+?)\*|https?:\/\/[^\s<>()]+(?:\([^\s<>()]*\)[^\s<>()]*)*)/g;
+    /(\[([^\]]+)\]\(([^)\s]+)\)|<u>([\s\S]*?)<\/u>|\*\*([\s\S]+?)\*\*|`([^`]+)`|\*([^*]+?)\*|https?:\/\/[^\s<>()]+)/g;
 
   let match: RegExpExecArray | null;
   while ((match = pattern.exec(text)) !== null) {
@@ -55,7 +61,7 @@ export function renderInline(text: string, keyPrefix = "rt"): ReactNode[] {
             className={LINK_CLASS}
             {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
           >
-            {renderInline(label, k)}
+            {renderInline(label, k, depth + 1)}
           </a>
         );
       } else {
@@ -64,13 +70,13 @@ export function renderInline(text: string, keyPrefix = "rt"): ReactNode[] {
     } else if (match[4] !== undefined) {
       nodes.push(
         <u key={k} className="underline underline-offset-2">
-          {renderInline(match[4], k)}
+          {renderInline(match[4], k, depth + 1)}
         </u>
       );
     } else if (match[5] !== undefined) {
       nodes.push(
         <strong key={k} className="font-semibold text-[#0B0F1A]">
-          {renderInline(match[5], k)}
+          {renderInline(match[5], k, depth + 1)}
         </strong>
       );
     } else if (match[6] !== undefined) {
@@ -82,7 +88,7 @@ export function renderInline(text: string, keyPrefix = "rt"): ReactNode[] {
     } else if (match[7] !== undefined) {
       nodes.push(
         <em key={k} className="italic">
-          {renderInline(match[7], k)}
+          {renderInline(match[7], k, depth + 1)}
         </em>
       );
     } else {

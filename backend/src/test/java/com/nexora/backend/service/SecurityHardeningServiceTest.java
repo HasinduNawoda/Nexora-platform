@@ -10,11 +10,14 @@ import com.nexora.backend.security.JwtUtil;
 import com.nexora.backend.security.MediaValidationUtils;
 import com.nexora.backend.security.OriginVerifyFilter;
 import com.nexora.backend.security.SecurityRoles;
+import com.nexora.backend.security.SecurityStateStore;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -184,5 +187,32 @@ class SecurityHardeningServiceTest {
         bombWebp[21] = (byte) 0xFF;
         bombWebp[22] = 0x3F; // lower 14 bits = 0x3FFF -> width = 16384 > 4096
         assertNull(MediaValidationUtils.sanitizeImageForStorage(bombWebp, "image/webp"));
+    }
+
+    @Test
+    void originVerifyFilterFailsClosedWhenRequiredAndSecretBlank() throws Exception {
+        OriginVerifyFilter filter = new OriginVerifyFilter("", true);
+
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/articles");
+        MockHttpServletResponse resp = new MockHttpServletResponse();
+        filter.doFilter(req, resp, new MockFilterChain());
+
+        assertEquals(403, resp.getStatus());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void securityStateStoreTriggersPeriodicExpiryPurge() {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        ObjectProvider<JdbcTemplate> provider = mock(ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(jdbc);
+        when(jdbc.update(startsWith("UPDATE security_kv_state"), any(), any())).thenReturn(1);
+
+        SecurityStateStore store = new SecurityStateStore(provider);
+        for (int i = 0; i < 50; i++) {
+            store.putExpiry("view:ip|" + i, 999_999L);
+        }
+
+        verify(jdbc, times(1)).update(eq("DELETE FROM security_kv_state WHERE expires_at_ms <= ?"), anyLong());
     }
 }
