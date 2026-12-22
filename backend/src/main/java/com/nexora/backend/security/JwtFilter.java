@@ -17,6 +17,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -59,11 +61,16 @@ public class JwtFilter extends OncePerRequestFilter {
         if (token != null && !token.isBlank()) {
             if (usedCookieAuth && isUnsafeMethod(request.getMethod())) {
                 String csrfHeader = request.getHeader(AuthCookieUtils.CSRF_HEADER_NAME);
-                if (csrfHeader == null || csrfHeader.isBlank()) {
+                String csrfCookie = AuthCookieUtils.extractCsrfCookie(request);
+                boolean missingHeader = csrfHeader == null || csrfHeader.isBlank();
+                boolean cookieMismatch = csrfCookie != null && !MessageDigest.isEqual(
+                        csrfCookie.getBytes(StandardCharsets.UTF_8),
+                        (csrfHeader != null ? csrfHeader.trim() : "").getBytes(StandardCharsets.UTF_8));
+                if (missingHeader || cookieMismatch) {
                     SecurityContextHolder.clearContext();
                     response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                     response.setContentType("application/json");
-                    response.getWriter().write("{\"error\":\"Missing CSRF protection header\"}");
+                    response.getWriter().write("{\"error\":\"Missing or invalid CSRF protection header\"}");
                     return;
                 }
             }

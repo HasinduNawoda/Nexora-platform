@@ -885,8 +885,8 @@ public class ChatService {
             return "";
         }
         return input
-                .replaceAll("(?i)<\\s*script", "&lt;script")
-                .replaceAll("(?i)</\\s*script\\s*>", "&lt;/script&gt;");
+                .replaceAll("(?i)<\\s*(/?\\s*(?:script|iframe|object|embed|svg|style|form|meta|link|base)\\b)", "&lt;$1")
+                .replaceAll("(?i)\\bon[a-z]{1,20}\\s*=", "data-blocked-event=");
     }
 
     private String escapeDelimiter(String input) {

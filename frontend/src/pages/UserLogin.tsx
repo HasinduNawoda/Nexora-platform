@@ -36,7 +36,11 @@ export default function UserLogin() {
     try {
       await loginReader(username, password, website);
       const next = searchParams.get("next");
-      navigate(next && next.startsWith("/") ? next : "/for-you", { replace: true });
+      const safeNext =
+        next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\")
+          ? next
+          : "/for-you";
+      navigate(safeNext, { replace: true });
     } catch (err) {
       setError(extractError(err));
     } finally {

@@ -87,8 +87,11 @@ public class GmailService {
 
     // ─── Auth URL ────────────────────────────────────────────────────────
 
-    public GmailAuthUrlResponse buildAuthUrl() {
-        String state = UUID.randomUUID().toString();
+    public GmailAuthUrlResponse buildAuthUrl(String adminUsername) {
+        if (adminUsername == null || adminUsername.isBlank()) {
+            throw new IllegalStateException("Authenticated admin username is required");
+        }
+        String state = adminUsername + ":" + UUID.randomUUID();
 
         GmailConnection conn = connectionRepository.findById(SINGLE_ROW_ID)
                 .orElse(new GmailConnection());
@@ -113,8 +116,12 @@ public class GmailService {
 
     // ─── OAuth Callback ──────────────────────────────────────────────────
 
-    public boolean handleCallback(String code, String state) {
-        if (code == null || code.isBlank() || state == null || state.isBlank()) {
+    public boolean handleCallback(String code, String state, String adminUsername) {
+        if (code == null || code.isBlank() || state == null || state.isBlank()
+                || adminUsername == null || adminUsername.isBlank()) {
+            return false;
+        }
+        if (!state.startsWith(adminUsername + ":")) {
             return false;
         }
         GmailConnection conn = connectionRepository.findById(SINGLE_ROW_ID).orElse(null);

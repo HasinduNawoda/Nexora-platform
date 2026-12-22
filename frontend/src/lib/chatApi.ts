@@ -1,4 +1,5 @@
 import type { ChatRequest, ChatResponse } from "../types";
+import { getCsrfToken, hasSessionHint, setSessionHint } from "./api";
 
 const API_URL = (import.meta.env.VITE_API_URL || "/api").replace(/\/+$/, "");
 
@@ -25,11 +26,15 @@ export async function sendChatMessage(
     credentials: "include",
     headers: {
       "Content-Type": "application/json",
-      "X-Nexora-CSRF": "1",
+      "X-Nexora-CSRF": getCsrfToken(),
     },
     body: JSON.stringify(payload),
     signal,
   });
+
+  if (res.status === 401 && hasSessionHint()) {
+    setSessionHint(false);
+  }
 
   if (!res.ok) {
     const rawText = await res.text().catch(() => "");

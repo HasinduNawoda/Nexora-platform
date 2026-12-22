@@ -20,6 +20,13 @@ services:
       start_period: 10s
     networks:
       - nexora-net
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: "1.0"
 
   ml-service:
     build:
@@ -41,6 +48,13 @@ services:
       start_period: 45s
     networks:
       - nexora-net
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 1536M
+          cpus: "1.5"
 
   backend:
     build:
@@ -77,7 +91,7 @@ services:
       ML_SERVICE_URL: ${ML_SERVICE_URL:-http://ml-service:8000}
       ML_INTERNAL_TOKEN: ${ML_INTERNAL_TOKEN:-}
     ports:
-      - "${BACKEND_PORT:-8080}:8080"
+      - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]
       interval: 30s
@@ -86,6 +100,13 @@ services:
       start_period: 45s
     networks:
       - nexora-net
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: "1.0"
 
   frontend:
     build:
@@ -99,15 +120,22 @@ services:
       backend:
         condition: service_healthy
     ports:
-      - "${FRONTEND_PORT:-3000}:80"
+      - "${FRONTEND_PORT:-3000}:8080"
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:80/"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 10s
     networks:
       - nexora-net
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.5"
 
 volumes:
   nexora_pgdata:

@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import hmac
+import math
 import os
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from .embeddings import EMBEDDING_DIM, get_embedding_backend
 from .features import extract_article_features
@@ -31,13 +32,27 @@ def verify_internal_token(x_internal_token: str | None = Header(default=None)) -
         )
 
 
+ShortStr = Annotated[str, StringConstraints(max_length=120)]
+
+
+def _validate_finite_vector(value: list[float] | None) -> list[float] | None:
+    if value is None:
+        return None
+    if len(value) > 1024:
+        raise ValueError("Vector length exceeds maximum allowed dimension (1024)")
+    for item in value:
+        if not math.isfinite(item):
+            raise ValueError("Vector elements must be finite numbers")
+    return value
+
+
 class EmbedArticleRequest(BaseModel):
     article_id: int
     title: str = Field(min_length=1, max_length=300)
     excerpt: str | None = Field(default=None, max_length=2000)
     content: str = Field(default="", max_length=60000)
     read_time: str | None = Field(default=None, max_length=50)
-    categories: list[str] = Field(default_factory=list, max_length=30)
+    categories: list[ShortStr] = Field(default_factory=list, max_length=30)
 
 
 class EmbedArticleResponse(BaseModel):
@@ -62,27 +77,37 @@ class EmbedQueryResponse(BaseModel):
 
 class InteractionSignal(BaseModel):
     article_id: int
-    event_type: str
+    event_type: ShortStr
     embedding: list[float] | None = None
-    created_at: str | None = None
+    created_at: ShortStr | None = None
+
+    @field_validator("embedding")
+    @classmethod
+    def check_embedding(cls, v: list[float] | None) -> list[float] | None:
+        return _validate_finite_vector(v)
 
 
 class UserProfilePayload(BaseModel):
-    preferred_categories: list[str] = Field(default_factory=list, max_length=50)
-    preferred_depth: str = "ANY"
-    preferred_tech_level: str = "ANY"
-    preferred_media_format: str = "BALANCED"
+    preferred_categories: list[ShortStr] = Field(default_factory=list, max_length=50)
+    preferred_depth: ShortStr = "ANY"
+    preferred_tech_level: ShortStr = "ANY"
+    preferred_media_format: ShortStr = "BALANCED"
 
 
 class CandidateArticlePayload(BaseModel):
     article_id: int
-    categories: list[str] = Field(default_factory=list)
-    reading_depth: str = "STANDARD"
-    technical_level: str = "PRACTITIONER"
-    media_format: str = "BALANCED"
-    date: str | None = None
+    categories: list[ShortStr] = Field(default_factory=list, max_length=30)
+    reading_depth: ShortStr = "STANDARD"
+    technical_level: ShortStr = "PRACTITIONER"
+    media_format: ShortStr = "BALANCED"
+    date: ShortStr | None = None
     views: int = 0
     embedding: list[float] | None = None
+
+    @field_validator("embedding")
+    @classmethod
+    def check_embedding(cls, v: list[float] | None) -> list[float] | None:
+        return _validate_finite_vector(v)
 
 
 class RecommendRequest(BaseModel):
@@ -91,6 +116,11 @@ class RecommendRequest(BaseModel):
     user_vector: list[float] | None = None
     candidates: list[CandidateArticlePayload] = Field(default_factory=list, max_length=200)
     limit: int = Field(default=12, ge=1, le=50)
+
+    @field_validator("user_vector")
+    @classmethod
+    def check_user_vector(cls, v: list[float] | None) -> list[float] | None:
+        return _validate_finite_vector(v)
 
 
 class RankedArticleResponse(BaseModel):

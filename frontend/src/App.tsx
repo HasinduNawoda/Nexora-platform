@@ -131,8 +131,8 @@ export default function App() {
         {/* Admin auth */}
         <Route path="/admin/login" element={<AdminLogin />} />
 
-        {/* Gmail OAuth callback — public, Google redirects browser here with ?code=&state= */}
-        <Route path="/admin/gmail/callback" element={<GmailCallback />} />
+        {/* Gmail OAuth callback — requires authenticated admin session */}
+        <Route path="/admin/gmail/callback" element={<ProtectedRoute><GmailCallback /></ProtectedRoute>} />
 
         {/* Protected admin routes */}
         <Route path="/admin" element={<ProtectedRoute><AdminDashboard /></ProtectedRoute>} />

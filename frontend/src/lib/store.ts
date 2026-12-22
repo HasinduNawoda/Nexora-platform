@@ -103,7 +103,7 @@ export function getArticles(): Article[] {
 
 export async function getArticleBySlug(slug: string): Promise<Article | undefined> {
   try {
-    const raw = await api.get<BackendArticle>(`/articles/${slug}`);
+    const raw = await api.get<BackendArticle>(`/articles/${encodeURIComponent(slug)}`);
     const article = toFrontend(raw);
     // Reuse the index already assigned in the cached list (if present) so a
     // single-article fetch shows the same number as it does in listings,

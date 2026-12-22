@@ -262,7 +262,7 @@ class UserProfileControllerSecurityIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "currentPassword", "wrongpass",
-                                "newPassword", "newpass456"
+                                "newPassword", "NewPass456"
                         ))))
                 .andExpect(status().isBadRequest());
 
@@ -280,13 +280,13 @@ class UserProfileControllerSecurityIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "currentPassword", "oldpass123",
-                                "newPassword", "newpass456"
+                                "newPassword", "NewPass456"
                         ))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value("Password updated"))
                 .andExpect(jsonPath("$.token").value("alice-v1-jwt"));
 
-        assertTrue(passwordEncoder.matches("newpass456", alice.getPasswordHash()));
+        assertTrue(passwordEncoder.matches("NewPass456", alice.getPasswordHash()));
         assertEquals(1, alice.getTokenVersion());
         assertTrue(tokenRevocationService.isRevoked("alice-pw-jwt"));
 
@@ -316,7 +316,7 @@ class UserProfileControllerSecurityIntegrationTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(Map.of(
                                     "currentPassword", "wrong" + i,
-                                    "newPassword", "newpass456"
+                                    "newPassword", "NewPass456"
                             ))))
                     .andExpect(status().isBadRequest());
         }
@@ -325,7 +325,7 @@ class UserProfileControllerSecurityIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "currentPassword", "secret1234",
-                                "newPassword", "newpass456"
+                                "newPassword", "NewPass456"
                         ))))
                 .andExpect(status().isTooManyRequests());
     }

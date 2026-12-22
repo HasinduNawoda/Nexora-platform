@@ -1,14 +1,25 @@
 // Cloudflare Worker entry point.
 //
 // - Requests to /api/* are forwarded server-to-server to BACKEND_ORIGIN
-//   (prefer setting BACKEND_ORIGIN as an https:// Worker env/secret once TLS is enabled on the VPS).
+//   (must be configured as an https:// Worker env/secret).
 // - Everything else is served as a static asset (the built React app),
 //   via the ASSETS binding configured in wrangler.jsonc, with strict security headers.
 
-const DEFAULT_BACKEND_ORIGIN = "http://141-148-23-179.nip.io:8080";
-
 // Update this if the site is ever moved to a different domain.
 const SITE_ORIGIN = "https://nexora.hasindunawoda78.workers.dev";
+
+function resolveBackendOrigin(rawOrigin?: string): string | null {
+  if (!rawOrigin) return null;
+  try {
+    const parsed = new URL(rawOrigin.trim());
+    if (parsed.protocol !== "https:") {
+      return null;
+    }
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
 
 const DOCUMENT_CSP = [
   "default-src 'self'",
@@ -56,25 +67,27 @@ function xmlEscape(value: string): string {
     .replace(/'/g, "&apos;");
 }
 
-async function buildSitemap(backendOrigin: string, originSecret?: string): Promise<string> {
+async function buildSitemap(backendOrigin: string | null, originSecret?: string): Promise<string> {
   const staticUrls = ["", "about", "privacy", "terms"];
 
   let articleUrls: string[] = [];
-  try {
-    const headers: Record<string, string> = {};
-    if (originSecret) {
-      headers["x-origin-verify"] = originSecret;
+  if (backendOrigin) {
+    try {
+      const headers: Record<string, string> = {};
+      if (originSecret) {
+        headers["x-origin-verify"] = originSecret;
+      }
+      const res = await fetch(`${backendOrigin}/api/articles`, { headers });
+      if (res.ok) {
+        const articles: BackendArticle[] = await res.json();
+        articleUrls = articles
+          .filter((a) => a.status === "PUBLISHED")
+          .map((a) => `articles/${a.slug}`);
+      }
+    } catch {
+      // If the backend is briefly unreachable, still serve a sitemap with
+      // the static pages rather than failing the whole request.
     }
-    const res = await fetch(`${backendOrigin}/api/articles`, { headers });
-    if (res.ok) {
-      const articles: BackendArticle[] = await res.json();
-      articleUrls = articles
-        .filter((a) => a.status === "PUBLISHED")
-        .map((a) => `articles/${a.slug}`);
-    }
-  } catch {
-    // If the backend is briefly unreachable, still serve a sitemap with
-    // the static pages rather than failing the whole request.
   }
 
   const allPaths = [...staticUrls, ...articleUrls];
@@ -95,7 +108,7 @@ Sitemap: ${SITE_ORIGIN}/sitemap.xml
 export default {
   async fetch(request: Request, env: WorkerEnv): Promise<Response> {
     const url = new URL(request.url);
-    const backendOrigin = (env.BACKEND_ORIGIN || DEFAULT_BACKEND_ORIGIN).replace(/\/+$/, "");
+    const backendOrigin = resolveBackendOrigin(env.BACKEND_ORIGIN);
 
     if (url.pathname === "/robots.txt") {
       const headers = new Headers({
@@ -117,6 +130,14 @@ export default {
     }
 
     if (url.pathname.startsWith("/api/")) {
+      if (!backendOrigin) {
+        const headers = new Headers({ "content-type": "application/json" });
+        applySecurityHeaders(headers, false);
+        return new Response(
+          JSON.stringify({ error: "Backend origin is not configured over HTTPS" }),
+          { status: 502, headers }
+        );
+      }
       const backendUrl = backendOrigin + url.pathname + url.search;
       const isBodyless = ["GET", "HEAD"].includes(request.method);
 

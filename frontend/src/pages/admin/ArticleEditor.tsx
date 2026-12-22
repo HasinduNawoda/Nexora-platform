@@ -47,12 +47,19 @@ function newBlock(type: ContentBlock["type"]): ContentBlock {
 function toYoutubeEmbed(input: string): string | null {
   try {
     const url = new URL(input.trim());
+    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+    const host = url.hostname.toLowerCase();
     let id = "";
-    if (url.hostname.includes("youtu.be")) id = url.pathname.slice(1);
-    else if (url.pathname.startsWith("/embed/")) return input.trim();
-    else if (url.pathname.startsWith("/shorts/")) id = url.pathname.split("/")[2] ?? "";
-    else id = url.searchParams.get("v") ?? "";
-    return id ? `https://www.youtube.com/embed/${id}` : null;
+    if (host === "youtu.be" || host === "www.youtu.be") {
+      id = url.pathname.slice(1).split("/")[0] ?? "";
+    } else if (host === "youtube.com" || host === "www.youtube.com" || host === "m.youtube.com" || host === "youtube-nocookie.com" || host === "www.youtube-nocookie.com") {
+      if (url.pathname.startsWith("/embed/")) id = url.pathname.split("/")[2] ?? "";
+      else if (url.pathname.startsWith("/shorts/")) id = url.pathname.split("/")[2] ?? "";
+      else id = url.searchParams.get("v") ?? "";
+    } else {
+      return null;
+    }
+    return /^[A-Za-z0-9_-]{6,20}$/.test(id) ? `https://www.youtube.com/embed/${id}` : null;
   } catch {
     return null;
   }

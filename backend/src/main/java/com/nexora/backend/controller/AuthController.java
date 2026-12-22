@@ -237,6 +237,7 @@ public class AuthController {
     }
 
     @PostMapping("/logout")
+    @Transactional
     public ResponseEntity<Void> logout(HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
         String token = AuthCookieUtils.extractBearerOrCookieToken(httpRequest);
         if (token != null && !token.isBlank()) {
@@ -247,6 +248,27 @@ public class AuthController {
                 // Still revoke with default TTL if expiration cannot be parsed
             }
             tokenRevocationService.revoke(token, expMs);
+            try {
+                String username = jwtUtil.extractUsername(token);
+                String role = jwtUtil.extractRole(token);
+                if (username != null && !username.isBlank()) {
+                    if (SecurityRoles.USER.equals(role)) {
+                        readerUserRepository.findByUsernameNormalized(username.trim().toLowerCase(Locale.ROOT))
+                                .ifPresent(user -> {
+                                    user.setTokenVersion(user.getTokenVersion() + 1);
+                                    readerUserRepository.save(user);
+                                });
+                    } else if (SecurityRoles.ADMIN.equals(role)) {
+                        adminRepository.findByUsername(username.trim())
+                                .ifPresent(admin -> {
+                                    admin.setTokenVersion(admin.getTokenVersion() + 1);
+                                    adminRepository.save(admin);
+                                });
+                    }
+                }
+            } catch (Exception ignored) {
+                // Token may be malformed or already expired; in-memory revocation still applies
+            }
         }
         AuthCookieUtils.clearSessionCookie(httpRequest, httpResponse, forceSecureCookie);
         return ResponseEntity.noContent().build();

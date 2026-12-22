@@ -744,10 +744,30 @@ function SourceList({ sources }: { sources: ChatSource[] }) {
           );
 
           if (src.type === "WEB") {
+            let safeWebUrl: string | null = null;
+            try {
+              const parsed = new URL(src.url);
+              if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+                safeWebUrl = parsed.href;
+              }
+            } catch {
+              safeWebUrl = null;
+            }
+            if (!safeWebUrl) {
+              return (
+                <span
+                  key={`${src.url}-${idx}`}
+                  title={`${badge.label}: ${src.title}`}
+                  className={`inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] opacity-70 ${badge.cls}`}
+                >
+                  {content}
+                </span>
+              );
+            }
             return (
               <a
                 key={`${src.url}-${idx}`}
-                href={src.url}
+                href={safeWebUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 title={`${badge.label}: ${src.title}`}

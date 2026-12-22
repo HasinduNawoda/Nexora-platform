@@ -140,7 +140,7 @@ def extract_article_features(
                         caption = _strip_html(str(block.get("caption", "")))
                         if caption:
                             parts.append(caption)
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, RecursionError):
             parsed_blocks = False
 
     if not parsed_blocks and trimmed:

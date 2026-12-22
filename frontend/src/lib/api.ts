@@ -30,6 +30,18 @@ export function hasSessionHint(): boolean {
   }
 }
 
+export function getCsrfToken(): string {
+  try {
+    const match = document.cookie.match(/(?:^|;\s*)nexora_csrf=([^;]+)/);
+    if (match && match[1]) {
+      return decodeURIComponent(match[1]);
+    }
+  } catch {
+    // Ignore cookie access restrictions
+  }
+  return "1";
+}
+
 function redirectOnExpiredSession() {
   const path = window.location.pathname;
   if (path.startsWith("/admin") && !path.startsWith("/admin/login")) {
@@ -47,7 +59,7 @@ function redirectOnExpiredSession() {
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
-    "X-Nexora-CSRF": "1",
+    "X-Nexora-CSRF": getCsrfToken(),
     ...(options.headers as Record<string, string> | undefined),
   };
 
@@ -88,7 +100,7 @@ async function upload(path: string, file: File): Promise<{ url: string }> {
     method: "POST",
     credentials: "include",
     headers: {
-      "X-Nexora-CSRF": "1",
+      "X-Nexora-CSRF": getCsrfToken(),
     },
     body: formData,
   });

@@ -1,6 +1,7 @@
 package com.nexora.backend.dto;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 public class ChangePasswordRequest {
@@ -10,6 +11,10 @@ public class ChangePasswordRequest {
 
     @NotBlank(message = "New password is required")
     @Size(min = 8, max = 72, message = "New password must be 8 to 72 characters")
+    @Pattern(
+            regexp = "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).+$",
+            message = "New password must include at least one uppercase letter, one lowercase letter, and one number"
+    )
     private String newPassword;
 
     public String getCurrentPassword() { return currentPassword; }

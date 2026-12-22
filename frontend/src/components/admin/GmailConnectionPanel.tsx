@@ -39,7 +39,11 @@ export default function GmailConnectionPanel({ onSynced }: GmailConnectionPanelP
     setConnecting(true);
     try {
       const authUrl = await getGmailAuthUrl();
-      window.location.href = authUrl;
+      const parsed = new URL(authUrl);
+      if (parsed.protocol !== "https:" || parsed.hostname !== "accounts.google.com") {
+        throw new Error("Unexpected OAuth authorization URL.");
+      }
+      window.location.href = parsed.href;
     } catch (e) {
       setActionError(e instanceof Error ? e.message : "Failed to start Gmail connection.");
       setConnecting(false);

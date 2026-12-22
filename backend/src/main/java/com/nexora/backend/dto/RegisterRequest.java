@@ -17,6 +17,10 @@ public class RegisterRequest {
 
     @NotBlank(message = "Password is required")
     @Size(min = 8, max = 72, message = "Password must be 8 to 72 characters")
+    @Pattern(
+            regexp = "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).+$",
+            message = "Password must include at least one uppercase letter, one lowercase letter, and one number"
+    )
     private String password;
 
     @Email(message = "Please enter a valid email address")
