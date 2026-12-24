@@ -3,6 +3,7 @@ package com.nexora.backend.controller;
 import com.nexora.backend.entity.Article;
 import com.nexora.backend.entity.ArticleStatus;
 import com.nexora.backend.entity.Category;
+import com.nexora.backend.exception.RateLimitExceededException;
 import com.nexora.backend.repository.ArticleRepository;
 import com.nexora.backend.repository.CategoryRepository;
 import com.nexora.backend.security.ArticleContentSanitizer;
@@ -14,6 +15,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
@@ -23,10 +25,16 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 @RestController
@@ -34,8 +42,17 @@ import java.util.stream.Collectors;
 public class ArticleController {
 
     private static final int MAX_SEARCH_QUERY_LENGTH = 200;
+    private static final int MIN_SEARCH_QUERY_LENGTH = 2;
+    private static final int MAX_SEARCH_RESULTS = 25;
+    private static final int MAX_SEARCH_PER_MINUTE = 30;
+    private static final long SEARCH_WINDOW_MS = 60_000L;
+    private static final int MAX_TRACKED_SEARCH_CLIENTS = 10_000;
+    private static final Set<String> RESERVED_SLUGS = Set.of("sitemap", "search");
     private static final long VIEW_COOLDOWN_MS = 5 * 60_000L;
     private static final int MAX_TRACKED_VIEWS = 10_000;
+
+    private final ConcurrentHashMap<String, Deque<Long>> searchIpWindows = new ConcurrentHashMap<>();
+    private final AtomicInteger searchCleanupCounter = new AtomicInteger(0);
 
     @Autowired
     private ArticleRepository articleRepository;
@@ -162,29 +179,108 @@ public class ArticleController {
                 .toList();
     }
 
+    private void checkSearchAllowed(HttpServletRequest request) {
+        String ip = ClientIpUtils.resolve(request, trustProxyHeaders);
+        long now = System.currentTimeMillis();
+        long cutoff = now - SEARCH_WINDOW_MS;
+        if (searchIpWindows.size() >= MAX_TRACKED_SEARCH_CLIENTS && !searchIpWindows.containsKey(ip)) {
+            evictStaleSearchWindows(cutoff);
+            if (searchIpWindows.size() >= MAX_TRACKED_SEARCH_CLIENTS) {
+                throw new RateLimitExceededException("Search is temporarily busy. Please try again shortly.");
+            }
+        }
+        Deque<Long> timestamps = searchIpWindows.computeIfAbsent(ip, k -> new ArrayDeque<>());
+        synchronized (timestamps) {
+            while (!timestamps.isEmpty() && timestamps.peekFirst() < cutoff) {
+                timestamps.pollFirst();
+            }
+            if (timestamps.size() >= MAX_SEARCH_PER_MINUTE) {
+                throw new RateLimitExceededException("Too many search requests. Please wait a minute and try again.");
+            }
+            timestamps.addLast(now);
+        }
+        if (searchCleanupCounter.incrementAndGet() % 100 == 0) {
+            evictStaleSearchWindows(cutoff);
+        }
+    }
+
+    private void evictStaleSearchWindows(long cutoff) {
+        searchIpWindows.entrySet().removeIf(entry -> {
+            Deque<Long> timestamps = entry.getValue();
+            synchronized (timestamps) {
+                while (!timestamps.isEmpty() && timestamps.peekFirst() < cutoff) {
+                    timestamps.pollFirst();
+                }
+                return timestamps.isEmpty();
+            }
+        });
+    }
+
+    private String buildTsQuery(String raw) {
+        String[] parts = raw.toLowerCase(Locale.ROOT).split("[^a-z0-9]+");
+        List<String> tokens = new ArrayList<>();
+        for (String part : parts) {
+            if (part.length() >= 2 && tokens.size() < 6) {
+                tokens.add(part);
+            }
+        }
+        return String.join(" & ", tokens);
+    }
+
+    private void validateSlugNotReserved(String slug) {
+        if (slug != null && RESERVED_SLUGS.contains(slug.trim().toLowerCase(Locale.ROOT))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Slug '" + slug + "' is reserved");
+        }
+    }
+
     @GetMapping("/search")
-    public List<Article> searchArticles(@RequestParam String query) {
+    public List<Article> searchArticles(@RequestParam String query, HttpServletRequest httpRequest) {
+        checkSearchAllowed(httpRequest);
         if (query == null || query.isBlank()) {
             return List.of();
         }
         String trimmed = query.trim();
+        if (trimmed.length() < MIN_SEARCH_QUERY_LENGTH) {
+            return List.of();
+        }
         if (trimmed.length() > MAX_SEARCH_QUERY_LENGTH) {
             trimmed = trimmed.substring(0, MAX_SEARCH_QUERY_LENGTH);
         }
         String escaped = escapeLikeWildcards(trimmed);
+        List<Article> results;
         if (isAuthenticatedAdmin()) {
-            return articleRepository.searchAllByQueryEscaped(escaped);
+            results = articleRepository.searchAllByQueryEscaped(escaped, PageRequest.of(0, MAX_SEARCH_RESULTS));
+        } else {
+            String tsQuery = buildTsQuery(trimmed);
+            List<Article> ftsResults = null;
+            if (!tsQuery.isEmpty()) {
+                try {
+                    ftsResults = articleRepository.searchPublishedByKeywords(
+                            ArticleStatus.PUBLISHED.name(), -1L, tsQuery, MAX_SEARCH_RESULTS);
+                } catch (Exception ignored) {
+                    ftsResults = null;
+                }
+            }
+            if (ftsResults != null && !ftsResults.isEmpty()) {
+                results = ftsResults;
+            } else {
+                results = articleRepository.searchByStatusAndQuery(
+                        ArticleStatus.PUBLISHED, escaped, PageRequest.of(0, MAX_SEARCH_RESULTS));
+            }
         }
-        return articleRepository.searchByStatusAndQuery(ArticleStatus.PUBLISHED, escaped);
+        return results.stream()
+                .map(a -> copyArticle(a, "[]", a.getViews()))
+                .toList();
     }
 
-    // GET all articles (public callers receive only PUBLISHED articles; authenticated admins see drafts too)
+    // GET all articles (public callers always receive PUBLISHED summaries; authenticated admins can fetch full or summary)
     @GetMapping
     public List<Article> getAllArticles(@RequestParam(defaultValue = "false") boolean summary) {
-        List<Article> list = isAuthenticatedAdmin()
+        boolean isAdmin = isAuthenticatedAdmin();
+        List<Article> list = isAdmin
                 ? articleRepository.findAll()
                 : articleRepository.findByStatus(ArticleStatus.PUBLISHED);
-        if (!summary) {
+        if (isAdmin && !summary) {
             return list;
         }
         return list.stream()
@@ -214,10 +310,15 @@ public class ArticleController {
     // POST create a new article
     @PostMapping
     public Article createArticle(@Valid @RequestBody Article article) {
+        validateSlugNotReserved(article.getSlug());
         article.setId(null);
         article.setViews(0L);
         article.setCommentCount(0L);
         if (contentSanitizer != null) {
+            article.setTitle(contentSanitizer.sanitizePlainText(article.getTitle()));
+            article.setAuthor(contentSanitizer.sanitizePlainText(article.getAuthor()));
+            article.setMetaTitle(contentSanitizer.sanitizePlainText(article.getMetaTitle()));
+            article.setMetaDescription(contentSanitizer.sanitizePlainText(article.getMetaDescription()));
             article.setExcerpt(contentSanitizer.sanitizePlainText(article.getExcerpt()));
             article.setContent(contentSanitizer.sanitizeContent(article.getContent()));
         }
@@ -233,18 +334,25 @@ public class ArticleController {
     // PUT update an existing article
     @PutMapping("/{id}")
     public ResponseEntity<Article> updateArticle(@PathVariable Long id, @Valid @RequestBody Article updatedArticle) {
+        validateSlugNotReserved(updatedArticle.getSlug());
         return articleRepository.findById(id)
                 .map(article -> {
-                    article.setTitle(updatedArticle.getTitle());
-                    article.setSlug(updatedArticle.getSlug());
                     if (contentSanitizer != null) {
+                        article.setTitle(contentSanitizer.sanitizePlainText(updatedArticle.getTitle()));
+                        article.setAuthor(contentSanitizer.sanitizePlainText(updatedArticle.getAuthor()));
+                        article.setMetaTitle(contentSanitizer.sanitizePlainText(updatedArticle.getMetaTitle()));
+                        article.setMetaDescription(contentSanitizer.sanitizePlainText(updatedArticle.getMetaDescription()));
                         article.setExcerpt(contentSanitizer.sanitizePlainText(updatedArticle.getExcerpt()));
                         article.setContent(contentSanitizer.sanitizeContent(updatedArticle.getContent()));
                     } else {
+                        article.setTitle(updatedArticle.getTitle());
+                        article.setAuthor(updatedArticle.getAuthor());
+                        article.setMetaTitle(updatedArticle.getMetaTitle());
+                        article.setMetaDescription(updatedArticle.getMetaDescription());
                         article.setExcerpt(updatedArticle.getExcerpt());
                         article.setContent(updatedArticle.getContent());
                     }
-                    article.setAuthor(updatedArticle.getAuthor());
+                    article.setSlug(updatedArticle.getSlug());
                     article.setDate(updatedArticle.getDate());
                     article.setReadTime(updatedArticle.getReadTime());
                     article.setFeatured(updatedArticle.isFeatured());

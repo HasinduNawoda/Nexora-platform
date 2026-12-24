@@ -146,6 +146,10 @@ public final class MediaValidationUtils {
         return ((long) width * (long) height) <= MAX_IMAGE_PIXELS;
     }
 
+    private static final Set<String> SAFE_WEBP_CHUNKS = Set.of(
+            "VP8 ", "VP8L", "VP8X", "ALPH", "ANIM", "ANMF"
+    );
+
     private static byte[] sanitizeWebp(byte[] bytes) {
         if (bytes.length < 24) {
             return null;
@@ -158,34 +162,95 @@ public final class MediaValidationUtils {
 
         int width = 0;
         int height = 0;
-        byte variant = bytes[15];
-        if (variant == 'X') {
-            if (bytes.length < 30) {
+        boolean sawImageChunk = false;
+        ByteArrayOutputStream chunksOut = new ByteArrayOutputStream();
+
+        int offset = 12;
+        while (offset + 8 <= exactLength) {
+            String fourCc = new String(bytes, offset, 4, java.nio.charset.StandardCharsets.US_ASCII);
+            long chunkSize = Integer.toUnsignedLong(readLittleEndianInt(bytes, offset + 4));
+            long dataStart = offset + 8L;
+            long dataEnd = dataStart + chunkSize;
+            long paddedSize = chunkSize + (chunkSize & 1L);
+            long nextOffset = dataStart + paddedSize;
+
+            if (dataEnd > exactLength || chunkSize > Integer.MAX_VALUE - 16) {
                 return null;
             }
-            width = 1 + readLittleEndian24(bytes, 24);
-            height = 1 + readLittleEndian24(bytes, 27);
-        } else if (variant == 'L') {
-            if (bytes.length < 25 || (bytes[20] & 0xFF) != 0x2F) {
-                return null;
+            // Allow an odd-sized final chunk at exact end without padding, then pad when re-emitting.
+            if (nextOffset > exactLength) {
+                if (dataEnd == exactLength) {
+                    nextOffset = exactLength;
+                } else {
+                    return null;
+                }
             }
-            int bits = readLittleEndianInt(bytes, 21);
-            width = 1 + (bits & 0x3FFF);
-            height = 1 + ((bits >>> 14) & 0x3FFF);
-        } else if (variant == ' ') {
-            if (bytes.length < 30 || (bytes[23] & 0xFF) != 0x9D || (bytes[24] & 0xFF) != 0x01 || (bytes[25] & 0xFF) != 0x2A) {
-                return null;
+
+            if ("VP8X".equals(fourCc)) {
+                if (chunkSize < 10) {
+                    return null;
+                }
+                width = 1 + readLittleEndian24(bytes, (int) dataStart + 4);
+                height = 1 + readLittleEndian24(bytes, (int) dataStart + 7);
+                sawImageChunk = true;
+            } else if ("VP8L".equals(fourCc)) {
+                if (chunkSize < 5 || (bytes[(int) dataStart] & 0xFF) != 0x2F) {
+                    return null;
+                }
+                if (!sawImageChunk) {
+                    int bits = readLittleEndianInt(bytes, (int) dataStart + 1);
+                    width = 1 + (bits & 0x3FFF);
+                    height = 1 + ((bits >>> 14) & 0x3FFF);
+                }
+                sawImageChunk = true;
+            } else if ("VP8 ".equals(fourCc)) {
+                if (chunkSize < 10 || (bytes[(int) dataStart + 3] & 0xFF) != 0x9D
+                        || (bytes[(int) dataStart + 4] & 0xFF) != 0x01
+                        || (bytes[(int) dataStart + 5] & 0xFF) != 0x2A) {
+                    return null;
+                }
+                if (!sawImageChunk) {
+                    width = readLittleEndian16(bytes, (int) dataStart + 6) & 0x3FFF;
+                    height = readLittleEndian16(bytes, (int) dataStart + 8) & 0x3FFF;
+                }
+                sawImageChunk = true;
             }
-            width = readLittleEndian16(bytes, 26) & 0x3FFF;
-            height = readLittleEndian16(bytes, 28) & 0x3FFF;
-        } else {
+
+            if (SAFE_WEBP_CHUNKS.contains(fourCc)) {
+                chunksOut.write(bytes, offset, 8);
+                int payloadLen = (int) chunkSize;
+                if ("VP8X".equals(fourCc) && payloadLen >= 1) {
+                    // Clear EXIF (0x08), XMP (0x04), and ICCP (0x20) flags because metadata chunks are stripped.
+                    chunksOut.write(bytes[(int) dataStart] & ~0x2C);
+                    if (payloadLen > 1) {
+                        chunksOut.write(bytes, (int) dataStart + 1, payloadLen - 1);
+                    }
+                } else {
+                    chunksOut.write(bytes, (int) dataStart, payloadLen);
+                }
+                if ((payloadLen & 1) == 1) {
+                    chunksOut.write(0);
+                }
+            }
+
+            offset = (int) nextOffset;
+        }
+
+        if (!sawImageChunk || !isWithinDimensionBounds(width, height) || chunksOut.size() == 0) {
             return null;
         }
 
-        if (!isWithinDimensionBounds(width, height)) {
-            return null;
-        }
-        return exactLength == bytes.length ? bytes : Arrays.copyOf(bytes, (int) exactLength);
+        byte[] filteredChunks = chunksOut.toByteArray();
+        int newRiffPayload = 4 + filteredChunks.length;
+        byte[] result = new byte[8 + newRiffPayload];
+        result[0] = 'R'; result[1] = 'I'; result[2] = 'F'; result[3] = 'F';
+        result[4] = (byte) (newRiffPayload & 0xFF);
+        result[5] = (byte) ((newRiffPayload >>> 8) & 0xFF);
+        result[6] = (byte) ((newRiffPayload >>> 16) & 0xFF);
+        result[7] = (byte) ((newRiffPayload >>> 24) & 0xFF);
+        result[8] = 'W'; result[9] = 'E'; result[10] = 'B'; result[11] = 'P';
+        System.arraycopy(filteredChunks, 0, result, 12, filteredChunks.length);
+        return result;
     }
 
     private static int readLittleEndianInt(byte[] b, int off) {

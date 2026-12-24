@@ -33,13 +33,15 @@ public interface ArticleRepository extends JpaRepository<Article, Long> {
 
     @Query("SELECT a FROM Article a WHERE a.status = :status " +
             "AND (LOWER(a.title) LIKE LOWER(CONCAT('%', :query, '%')) ESCAPE '!' " +
-            "OR LOWER(a.content) LIKE LOWER(CONCAT('%', :query, '%')) ESCAPE '!')")
-    List<Article> searchByStatusAndQuery(@Param("status") ArticleStatus status, @Param("query") String query);
+            "OR LOWER(a.content) LIKE LOWER(CONCAT('%', :query, '%')) ESCAPE '!') " +
+            "ORDER BY a.date DESC, a.id DESC")
+    List<Article> searchByStatusAndQuery(@Param("status") ArticleStatus status, @Param("query") String query, Pageable pageable);
 
     @Query("SELECT a FROM Article a WHERE " +
             "LOWER(a.title) LIKE LOWER(CONCAT('%', :query, '%')) ESCAPE '!' " +
-            "OR LOWER(a.content) LIKE LOWER(CONCAT('%', :query, '%')) ESCAPE '!'")
-    List<Article> searchAllByQueryEscaped(@Param("query") String query);
+            "OR LOWER(a.content) LIKE LOWER(CONCAT('%', :query, '%')) ESCAPE '!' " +
+            "ORDER BY a.date DESC, a.id DESC")
+    List<Article> searchAllByQueryEscaped(@Param("query") String query, Pageable pageable);
 
     List<Article> findByCategoriesId(Long categoryId);
 

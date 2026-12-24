@@ -123,16 +123,7 @@ public class LoginSecurityService {
             throw new RateLimitExceededException("Too many failed login attempts. Please try again later.");
         }
 
-        String globalUserKey = buildLockoutKey("GLOBAL", username);
-        if (!globalUserKey.endsWith("|")) {
-            FailedTracker globalTracker = failedAttempts.get(globalUserKey);
-            if (globalTracker != null && globalTracker.lockedUntilMs > 0) {
-                if (now < globalTracker.lockedUntilMs) {
-                    throw new RateLimitExceededException("Too many failed login attempts for this account. Please try again later.");
-                }
-                failedAttempts.remove(globalUserKey);
-            }
-        }
+        // Per-(IP, username) lockout only: global username lockouts are avoided so attackers cannot DoS legitimate users from clean IPs.
 
         evictIfNeeded(loginIpWindows, MAX_TRACKED_KEYS);
         Deque<Long> timestamps = loginIpWindows.computeIfAbsent(ip, k -> new ArrayDeque<>());
@@ -185,8 +176,12 @@ public class LoginSecurityService {
             }
             globalTracker.failures++;
             if (globalTracker.failures >= MAX_GLOBAL_FAILED_ATTEMPTS_PER_USER) {
-                globalTracker.lockedUntilMs = now + LOCKOUT_DURATION_MS;
-                recordEventInternal("DISTRIBUTED_LOCKOUT", clientIp, "/api/auth/login", null, username, now);
+                // Alert admins to distributed credential stuffing without locking out legitimate user IPs.
+                globalTracker.failures = 0;
+                globalTracker.windowStartMs = now;
+                recordEventInternal("DISTRIBUTED_ATTACK_ALERT", clientIp, "/api/auth/login", null, username, now);
+                log.warn("[SECURITY ALERT] Distributed failed login attempts for user={} latestIp={}",
+                        sanitizeLog(username), sanitizeLog(clientIp));
             }
         }
     }

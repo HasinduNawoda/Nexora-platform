@@ -1,5 +1,7 @@
 package com.nexora.backend.security;
 
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
@@ -22,14 +24,25 @@ public class TokenRevocationService {
     private static final long DEFAULT_TTL_MS = 24 * 60 * 60_000L;
 
     private final Clock clock;
+    private final SecurityStateStore stateStore;
     private final Map<String, Long> revokedTokenHashes = new LinkedHashMap<>(128, 0.75f, true);
 
+    @Autowired
+    public TokenRevocationService(ObjectProvider<SecurityStateStore> stateStoreProvider) {
+        this(Clock.systemUTC(), stateStoreProvider != null ? stateStoreProvider.getIfAvailable() : null);
+    }
+
     public TokenRevocationService() {
-        this(Clock.systemUTC());
+        this(Clock.systemUTC(), null);
     }
 
     TokenRevocationService(Clock clock) {
+        this(clock, null);
+    }
+
+    TokenRevocationService(Clock clock, SecurityStateStore stateStore) {
         this.clock = clock;
+        this.stateStore = stateStore;
     }
 
     public synchronized void revoke(String token, long expiresAtMs) {
@@ -48,7 +61,11 @@ public class TokenRevocationService {
                 break;
             }
         }
-        revokedTokenHashes.put(sha256Hex(token), until);
+        String hash = sha256Hex(token);
+        revokedTokenHashes.put(hash, until);
+        if (stateStore != null) {
+            stateStore.putExpiry("revoked_jwt:" + hash, until);
+        }
     }
 
     public synchronized boolean isRevoked(String token) {
@@ -59,6 +76,13 @@ public class TokenRevocationService {
         String hash = sha256Hex(token);
         Long until = revokedTokenHashes.get(hash);
         if (until == null) {
+            if (stateStore != null) {
+                Long persistedUntil = stateStore.getExpiryIfActive("revoked_jwt:" + hash, now);
+                if (persistedUntil != null && now < persistedUntil) {
+                    revokedTokenHashes.put(hash, persistedUntil);
+                    return true;
+                }
+            }
             return false;
         }
         if (now >= until) {

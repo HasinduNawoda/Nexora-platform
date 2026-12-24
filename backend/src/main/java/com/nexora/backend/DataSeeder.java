@@ -10,6 +10,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.regex.Pattern;
 
 @Component
 public class DataSeeder implements CommandLineRunner {
@@ -26,6 +27,8 @@ public class DataSeeder implements CommandLineRunner {
 
     private static final List<String> STARTER_CATEGORIES =
             List.of("AI", "Security", "Dev", "Hardware", "Emerging");
+    private static final Pattern STRONG_ADMIN_PASSWORD =
+            Pattern.compile("^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).{8,72}$");
 
     public DataSeeder(AdminRepository adminRepository, CategoryRepository categoryRepository, PasswordEncoder passwordEncoder) {
         this.adminRepository = adminRepository;
@@ -38,6 +41,11 @@ public class DataSeeder implements CommandLineRunner {
         if (adminRepository.findByUsername(defaultUsername).isEmpty()) {
             if (defaultPassword == null || defaultPassword.isBlank()) {
                 throw new IllegalStateException("ADMIN_PASSWORD must be configured before seeding the initial admin account.");
+            }
+            if (!STRONG_ADMIN_PASSWORD.matcher(defaultPassword).matches()) {
+                throw new IllegalStateException(
+                        "ADMIN_PASSWORD must be 8 to 72 characters and include uppercase, lowercase, and a digit."
+                );
             }
             Admin admin = new Admin();
             admin.setUsername(defaultUsername);

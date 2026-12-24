@@ -31,6 +31,7 @@ public class CategoryController {
     // POST a new category
     @PostMapping
     public Category createCategory(@Valid @RequestBody Category category) {
+        category.setId(null);
         return categoryRepository.save(category);
     }
 

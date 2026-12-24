@@ -151,7 +151,7 @@ class AuthAndArticleSecurityIntegrationTest {
         when(articleRepository.findBySlugAndStatus("secret-draft-post", ArticleStatus.PUBLISHED))
                 .thenReturn(Optional.empty());
         when(articleRepository.findBySlug("secret-draft-post")).thenReturn(Optional.of(draftArticle));
-        when(articleRepository.searchByStatusAndQuery(ArticleStatus.PUBLISHED, "secret"))
+        when(articleRepository.searchByStatusAndQuery(eq(ArticleStatus.PUBLISHED), eq("secret"), any(org.springframework.data.domain.Pageable.class)))
                 .thenReturn(List.of());
     }
 
@@ -650,5 +650,37 @@ class AuthAndArticleSecurityIntegrationTest {
                 .andExpect(jsonPath("$[0].slug").value("public-ai-post"))
                 .andExpect(jsonPath("$[0].status").value("PUBLISHED"))
                 .andExpect(jsonPath("$[0].content").doesNotExist());
+
+        // Public GET /api/articles without ?summary=true also omits full article bodies
+        mockMvc.perform(get("/api/articles"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].content").value("[]"));
+
+        // Gmail callback is no longer permitAll; unauthenticated requests fail closed with 401
+        mockMvc.perform(get("/api/admin/gmail/callback").param("code", "abc").param("state", "xyz"))
+                .andExpect(status().isUnauthorized());
+
+        // Reserved or invalid article slugs are rejected with 400
+        String reservedSlugArticle = objectMapper.writeValueAsString(Map.of(
+                "title", "Reserved Slug",
+                "slug", "sitemap",
+                "content", "Body"
+        ));
+        mockMvc.perform(post("/api/articles")
+                        .header("Authorization", "Bearer valid-admin-jwt")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(reservedSlugArticle))
+                .andExpect(status().isBadRequest());
+
+        String invalidSlugArticle = objectMapper.writeValueAsString(Map.of(
+                "title", "Invalid Slug",
+                "slug", "Bad Slug!",
+                "content", "Body"
+        ));
+        mockMvc.perform(post("/api/articles")
+                        .header("Authorization", "Bearer valid-admin-jwt")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(invalidSlugArticle))
+                .andExpect(status().isBadRequest());
     }
 }

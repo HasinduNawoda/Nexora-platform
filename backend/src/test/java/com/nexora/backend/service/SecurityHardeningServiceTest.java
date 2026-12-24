@@ -139,7 +139,7 @@ class SecurityHardeningServiceTest {
     }
 
     @Test
-    void dataSeederFailsClosedIfInitialAdminPasswordIsBlank() {
+    void dataSeederFailsClosedIfInitialAdminPasswordIsBlankOrWeak() {
         AdminRepository adminRepo = mock(AdminRepository.class);
         CategoryRepository catRepo = mock(CategoryRepository.class);
         when(adminRepo.findByUsername("admin")).thenReturn(Optional.empty());
@@ -149,6 +149,10 @@ class SecurityHardeningServiceTest {
         ReflectionTestUtils.setField(seeder, "defaultPassword", "");
 
         assertThrows(IllegalStateException.class, () -> seeder.run());
+
+        ReflectionTestUtils.setField(seeder, "defaultPassword", "weakpass");
+        assertThrows(IllegalStateException.class, () -> seeder.run());
+
         verify(adminRepo, never()).save(any());
     }
 
@@ -187,6 +191,45 @@ class SecurityHardeningServiceTest {
         bombWebp[21] = (byte) 0xFF;
         bombWebp[22] = 0x3F; // lower 14 bits = 0x3FFF -> width = 16384 > 4096
         assertNull(MediaValidationUtils.sanitizeImageForStorage(bombWebp, "image/webp"));
+
+        // WebP containing an EXIF chunk with script payload must have metadata chunks stripped
+        byte[] exifPayload = "<script>alert(1)</script>".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        int exifChunkBytes = 8 + exifPayload.length + (exifPayload.length & 1);
+        byte[] webpWithExif = new byte[28 + exifChunkBytes];
+        System.arraycopy(validWebpWithJunk, 0, webpWithExif, 0, 28);
+        int totalRiffPayload = 20 + exifChunkBytes;
+        webpWithExif[4] = (byte) (totalRiffPayload & 0xFF);
+        webpWithExif[5] = (byte) ((totalRiffPayload >>> 8) & 0xFF);
+        System.arraycopy("EXIF".getBytes(), 0, webpWithExif, 28, 4);
+        webpWithExif[32] = (byte) exifPayload.length;
+        System.arraycopy(exifPayload, 0, webpWithExif, 36, exifPayload.length);
+
+        byte[] strippedWebp = MediaValidationUtils.sanitizeImageForStorage(webpWithExif, "image/webp");
+        assertNotNull(strippedWebp);
+        assertEquals(28, strippedWebp.length);
+        assertFalse(new String(strippedWebp, java.nio.charset.StandardCharsets.UTF_8).contains("<script>"));
+    }
+
+    @Test
+    void chatRateLimiterSkipsPersistentQuotaMutationWhenPerMinuteLimitExceeded() {
+        SecurityStateStore stateStore = mock(SecurityStateStore.class);
+        when(stateStore.tryIncrementWindow(anyString(), anyLong(), anyInt(), anyLong())).thenReturn(true);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<SecurityStateStore> provider = mock(ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(stateStore);
+
+        ChatRateLimiter limiter = new ChatRateLimiter(provider);
+        for (int i = 0; i < ChatRateLimiter.MAX_REQUESTS_PER_IP_PER_MINUTE; i++) {
+            limiter.checkAllowed("198.51.100.77");
+        }
+
+        // Next call exceeds per-minute cap and must reject WITHOUT hitting persistent hourly/daily DB counters.
+        assertThrows(
+                com.nexora.backend.exception.RateLimitExceededException.class,
+                () -> limiter.checkAllowed("198.51.100.77")
+        );
+        verify(stateStore, times(ChatRateLimiter.MAX_REQUESTS_PER_IP_PER_MINUTE * 2))
+                .tryIncrementWindow(anyString(), anyLong(), anyInt(), anyLong());
     }
 
     @Test

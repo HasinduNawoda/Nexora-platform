@@ -1,6 +1,9 @@
 package com.nexora.backend.service;
 
 import com.nexora.backend.exception.RateLimitExceededException;
+import com.nexora.backend.security.SecurityStateStore;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayDeque;
@@ -27,10 +30,21 @@ public class UserProfileRateLimiter {
     private final ConcurrentHashMap<String, Deque<Long>> passwordWindows = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Deque<Long>> avatarWindows = new ConcurrentHashMap<>();
     private final AtomicInteger callCounter = new AtomicInteger(0);
+    private final SecurityStateStore stateStore;
+
+    public UserProfileRateLimiter() {
+        this.stateStore = null;
+    }
+
+    @Autowired
+    public UserProfileRateLimiter(ObjectProvider<SecurityStateStore> stateStoreProvider) {
+        this.stateStore = stateStoreProvider != null ? stateStoreProvider.getIfAvailable() : null;
+    }
 
     public void checkPasswordActionAllowed(String userKey) {
         checkWindow(
                 passwordWindows,
+                "profile_pw:" + userKey,
                 userKey,
                 MAX_PASSWORD_ATTEMPTS,
                 PASSWORD_WINDOW_MS,
@@ -41,6 +55,7 @@ public class UserProfileRateLimiter {
     public void checkAvatarUploadAllowed(String userKey) {
         checkWindow(
                 avatarWindows,
+                "profile_av:" + userKey,
                 userKey,
                 MAX_AVATAR_UPLOADS,
                 AVATAR_WINDOW_MS,
@@ -50,12 +65,23 @@ public class UserProfileRateLimiter {
 
     private void checkWindow(
             ConcurrentHashMap<String, Deque<Long>> store,
+            String persistentKey,
             String userKey,
             int maxAllowed,
             long windowMs,
             String errorMessage) {
         long now = System.currentTimeMillis();
         long cutoff = now - windowMs;
+
+        if (stateStore != null) {
+            Boolean allowed = stateStore.tryIncrementWindow(persistentKey, windowMs, maxAllowed, now);
+            if (Boolean.FALSE.equals(allowed)) {
+                throw new RateLimitExceededException(errorMessage);
+            }
+            if (Boolean.TRUE.equals(allowed)) {
+                return;
+            }
+        }
 
         if (store.size() >= MAX_TRACKED_USERS && !store.containsKey(userKey)) {
             evictStaleEntries(store, cutoff);

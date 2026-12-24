@@ -71,6 +71,16 @@ public class ChatRateLimiter {
             }
         }
 
+        // Check in-memory global per-minute limit before mutating persistent hourly/daily DB counters.
+        synchronized (globalMinuteTimestamps) {
+            pruneOld(globalMinuteTimestamps, minuteCutoff);
+            if (globalMinuteTimestamps.size() >= MAX_GLOBAL_REQUESTS_PER_MINUTE) {
+                throw new RateLimitExceededException(
+                        "Ema is very busy right now. Please try again in a moment."
+                );
+            }
+        }
+
         // Enforce persistent or in-memory per-IP hourly cap
         Boolean dbHourAllowed = stateStore != null
                 ? stateStore.tryIncrementWindow("chat_hr:" + clientKey, HOUR_MS, MAX_REQUESTS_PER_IP_PER_HOUR, now)

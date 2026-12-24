@@ -2,6 +2,7 @@ package com.nexora.backend.entity;
 
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -20,6 +21,10 @@ public class Article {
 
     @NotBlank(message = "Slug is required")
     @Size(max = 200, message = "Slug must be under 200 characters")
+    @Pattern(
+            regexp = "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+            message = "Slug must contain only lowercase letters, numbers, and hyphens"
+    )
     @Column(unique = true)
     private String slug;
 

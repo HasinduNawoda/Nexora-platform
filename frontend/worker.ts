@@ -24,7 +24,7 @@ function resolveBackendOrigin(rawOrigin?: string): string | null {
 const DOCUMENT_CSP = [
   "default-src 'self'",
   "script-src 'self'",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "style-src 'self' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com data:",
   "img-src 'self' https://res.cloudinary.com data: blob:",
   "media-src 'self' https://res.cloudinary.com blob:",
@@ -148,9 +148,11 @@ export default {
       if (clientIp) {
         forwardHeaders.set("x-forwarded-for", clientIp);
         forwardHeaders.set("cf-connecting-ip", clientIp);
+        forwardHeaders.set("x-real-ip", clientIp);
       } else {
         forwardHeaders.delete("cf-connecting-ip");
         forwardHeaders.delete("x-forwarded-for");
+        forwardHeaders.delete("x-real-ip");
       }
       if (env.ORIGIN_VERIFY_SECRET) {
         forwardHeaders.set("x-origin-verify", env.ORIGIN_VERIFY_SECRET);

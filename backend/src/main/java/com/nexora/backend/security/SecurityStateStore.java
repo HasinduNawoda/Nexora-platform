@@ -25,6 +25,7 @@ public class SecurityStateStore {
     private final AtomicInteger writeCounter = new AtomicInteger(0);
     private volatile boolean initialized = false;
     private volatile boolean unavailable = false;
+    private volatile Boolean postgresDb = null;
 
     public SecurityStateStore(ObjectProvider<JdbcTemplate> jdbcTemplateProvider) {
         this.jdbcTemplate = jdbcTemplateProvider != null ? jdbcTemplateProvider.getIfAvailable() : null;
@@ -115,8 +116,26 @@ public class SecurityStateStore {
         }
     }
 
+    private boolean isPostgreSql() {
+        Boolean cached = postgresDb;
+        if (cached != null) {
+            return cached;
+        }
+        try {
+            String product = jdbcTemplate.execute((java.sql.Connection conn) ->
+                    conn.getMetaData().getDatabaseProductName());
+            boolean isPg = product != null && product.toLowerCase(java.util.Locale.ROOT).contains("postgresql");
+            postgresDb = isPg;
+            return isPg;
+        } catch (Exception e) {
+            postgresDb = false;
+            return false;
+        }
+    }
+
     /**
-     * Increments a fixed-window counter in the database and returns true if within maxAllowed.
+     * Atomically increments a fixed-window counter in the database and returns true if within maxAllowed.
+     * Uses single-statement PostgreSQL ON CONFLICT DO UPDATE RETURNING to prevent concurrent race conditions.
      * Returns null if DB persistence is unavailable so callers can fall back to in-memory tracking.
      */
     public Boolean tryIncrementWindow(String key, long windowMs, int maxAllowed, long nowMs) {
@@ -124,37 +143,57 @@ public class SecurityStateStore {
             return null;
         }
         try {
-            List<long[]> rows = jdbcTemplate.query(
-                    "SELECT num_val, expires_at_ms FROM security_kv_state WHERE state_key = ?",
-                    (rs, rowNum) -> new long[]{rs.getLong("num_val"), rs.getLong("expires_at_ms")},
-                    key
-            );
-            if (rows.isEmpty() || nowMs >= rows.get(0)[1]) {
+            if (isPostgreSql()) {
                 long newExpiry = nowMs + windowMs;
-                if (rows.isEmpty()) {
-                    jdbcTemplate.update(
-                            "INSERT INTO security_kv_state (state_key, num_val, expires_at_ms) VALUES (?, 1, ?)",
-                            key, newExpiry
-                    );
-                } else {
-                    jdbcTemplate.update(
-                            "UPDATE security_kv_state SET num_val = 1, expires_at_ms = ? WHERE state_key = ?",
-                            newExpiry, key
-                    );
+                List<Long> counts = jdbcTemplate.query(
+                        "INSERT INTO security_kv_state (state_key, num_val, expires_at_ms) " +
+                                "VALUES (?, 1, ?) " +
+                                "ON CONFLICT (state_key) DO UPDATE SET " +
+                                "num_val = CASE WHEN security_kv_state.expires_at_ms <= ? THEN 1 ELSE security_kv_state.num_val + 1 END, " +
+                                "expires_at_ms = CASE WHEN security_kv_state.expires_at_ms <= ? THEN ? ELSE security_kv_state.expires_at_ms END " +
+                                "RETURNING num_val",
+                        (rs, rowNum) -> rs.getLong(1),
+                        key, newExpiry, nowMs, nowMs, newExpiry
+                );
+                if (counts.isEmpty()) {
+                    return null;
                 }
+                maybePurgeExpired(nowMs);
+                return counts.get(0) <= maxAllowed;
+            }
+            synchronized (this) {
+                List<long[]> rows = jdbcTemplate.query(
+                        "SELECT num_val, expires_at_ms FROM security_kv_state WHERE state_key = ?",
+                        (rs, rowNum) -> new long[]{rs.getLong("num_val"), rs.getLong("expires_at_ms")},
+                        key
+                );
+                if (rows.isEmpty() || nowMs >= rows.get(0)[1]) {
+                    long newExpiry = nowMs + windowMs;
+                    if (rows.isEmpty()) {
+                        jdbcTemplate.update(
+                                "INSERT INTO security_kv_state (state_key, num_val, expires_at_ms) VALUES (?, 1, ?)",
+                                key, newExpiry
+                        );
+                    } else {
+                        jdbcTemplate.update(
+                                "UPDATE security_kv_state SET num_val = 1, expires_at_ms = ? WHERE state_key = ?",
+                                newExpiry, key
+                        );
+                    }
+                    maybePurgeExpired(nowMs);
+                    return true;
+                }
+                long currentCount = rows.get(0)[0];
+                if (currentCount >= maxAllowed) {
+                    return false;
+                }
+                jdbcTemplate.update(
+                        "UPDATE security_kv_state SET num_val = num_val + 1 WHERE state_key = ?",
+                        key
+                );
                 maybePurgeExpired(nowMs);
                 return true;
             }
-            long currentCount = rows.get(0)[0];
-            if (currentCount >= maxAllowed) {
-                return false;
-            }
-            jdbcTemplate.update(
-                    "UPDATE security_kv_state SET num_val = num_val + 1 WHERE state_key = ?",
-                    key
-            );
-            maybePurgeExpired(nowMs);
-            return true;
         } catch (Exception e) {
             return null;
         }

@@ -91,7 +91,7 @@ class LoginSecurityServiceTest {
     }
 
     @Test
-    void distributedCredentialStuffingAcrossIpsLocksTargetUsername() {
+    void distributedCredentialStuffingAlertsWithoutLockingLegitimateIp() {
         MutableClock clock = new MutableClock();
         LoginSecurityService service = new LoginSecurityService(clock);
 
@@ -99,9 +99,12 @@ class LoginSecurityServiceTest {
             service.recordFailedAttempt("192.0.2." + (i + 1), "target_user");
         }
 
-        assertThrows(
-                RateLimitExceededException.class,
-                () -> service.checkLoginAllowed("198.51.100.250", "target_user")
-        );
+        // Clean/legitimate user IP must NOT be locked out by attacker-driven global failures.
+        assertDoesNotThrow(() -> service.checkLoginAllowed("198.51.100.250", "target_user"));
+
+        // Distributed attack alert must be recorded in the security summary for admin visibility.
+        assertTrue(service.getSecuritySummary().recentEvents().stream()
+                .anyMatch(e -> "DISTRIBUTED_ATTACK_ALERT".equals(e.triggerType())
+                        && "target_user".equals(e.attemptedUsername())));
     }
 }
