@@ -7,8 +7,7 @@ import RegisteredUsers from "./pages/admin/RegisteredUsers";
 import Homepage from "./pages/Homepage";
 import ArticlePage from "./pages/ArticlePage";
 import About from "./pages/About";
-import UserLogin from "./pages/UserLogin";
-import UserRegister from "./pages/UserRegister";
+import ReaderAuthPage from "./components/auth/ReaderAuthPage";
 import UserPreferencesPage from "./pages/UserPreferencesPage";
 import ForYouPage from "./pages/ForYouPage";
 import ReadingHistoryPage from "./pages/ReadingHistoryPage";
@@ -122,8 +121,8 @@ export default function App() {
         <Route path="/terms" element={<TermsOfService />} />
 
         {/* Reader auth & personalized pages */}
-        <Route path="/login" element={<UserLogin />} />
-        <Route path="/register" element={<UserRegister />} />
+        <Route path="/login" element={<ReaderAuthPage />} />
+        <Route path="/register" element={<ReaderAuthPage />} />
         <Route path="/for-you" element={<UserProtectedRoute><ForYouPage /></UserProtectedRoute>} />
         <Route path="/preferences" element={<UserProtectedRoute><UserPreferencesPage /></UserProtectedRoute>} />
         <Route path="/history" element={<UserProtectedRoute><ReadingHistoryPage /></UserProtectedRoute>} />
