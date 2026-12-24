@@ -170,7 +170,8 @@ class CommentControllerSecurityIntegrationTest {
                 .andExpect(jsonPath("$.items[0].body").value("Great breakdown!"))
                 .andExpect(jsonPath("$.items[0].canDelete").value(false))
                 .andExpect(jsonPath("$.items[0].replies", hasSize(1)))
-                .andExpect(jsonPath("$.items[0].replies[0].authorUsername").value("nexora_admin"))
+                .andExpect(jsonPath("$.items[0].replies[0].authorUsername").value("admin"))
+                .andExpect(jsonPath("$.items[0].replies[0].authorRole").value("ADMIN"))
                 .andExpect(jsonPath("$.items[0].replies[0].replyToUsername").value("alice"))
                 .andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.totalComments").value(2));
@@ -333,13 +334,14 @@ class CommentControllerSecurityIntegrationTest {
         });
         when(commentRepository.countByArticleId(10L)).thenReturn(3L);
 
-        // Replying to Bob's reply attaches to root (100L) with replyToUsername="bob"
+        // Replying to Bob's reply attaches to root (100L) with replyToUsername="bob" and masks admin username as "admin"
         mockMvc.perform(post("/api/articles/java-25-virtual-threads/comments")
                         .header("Authorization", "Bearer admin-jwt")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("body", "Thanks Bob!", "parentId", 101))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.parentId").value(100))
+                .andExpect(jsonPath("$.authorUsername").value("admin"))
                 .andExpect(jsonPath("$.replyToUsername").value("bob"));
 
         // Cross-article / unknown parentId on this article returns 404

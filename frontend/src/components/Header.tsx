@@ -108,12 +108,12 @@ export default function Header({
                 aria-expanded={menuOpen}
                 aria-haspopup="menu"
                 aria-label="Open profile menu"
-                title={`@${session.username}`}
+                title={`@${session.role === "ADMIN" ? "admin" : session.username}`}
                 className="flex h-9 w-9 cursor-pointer items-center justify-center overflow-hidden rounded-full bg-white shadow-sm transition-transform hover:scale-105 focus:outline-none"
               >
                 <img
                   src={avatarSrc}
-                  alt={`${session.username} profile`}
+                  alt={`${session.role === "ADMIN" ? "admin" : session.username} profile`}
                   className="h-full w-full object-cover"
                 />
               </button>
@@ -129,13 +129,13 @@ export default function Header({
                     <div className="h-9 w-9 shrink-0 overflow-hidden rounded-full bg-white">
                       <img
                         src={avatarSrc}
-                        alt={`${session.username} avatar`}
+                        alt={`${session.role === "ADMIN" ? "admin" : session.username} avatar`}
                         className="h-full w-full object-cover"
                       />
                     </div>
                     <div className="min-w-0">
                       <p className="truncate font-display text-sm font-semibold text-[#0B0F1A]">
-                        @{session.username}
+                        @{session.role === "ADMIN" ? "admin" : session.username}
                       </p>
                       <p className="truncate text-xs text-slate-500">
                         {session.role === "ADMIN"

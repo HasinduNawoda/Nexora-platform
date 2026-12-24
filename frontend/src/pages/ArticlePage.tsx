@@ -495,7 +495,10 @@ export default function ArticlePage() {
           {session ? (
             <form onSubmit={handlePostComment} className="mb-8 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
               <label htmlFor="comment-body" className="mb-2 block font-mono text-xs text-slate-600">
-                Commenting as <span className="font-semibold text-slate-900">@{session.username}</span>
+                Commenting as{" "}
+                <span className="font-semibold text-slate-900">
+                  @{session.role === "ADMIN" ? "admin" : session.username}
+                </span>
               </label>
               <textarea
                 id="comment-body"

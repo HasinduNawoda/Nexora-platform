@@ -69,7 +69,10 @@ function truncateText(text: string, maxLen: number): string {
 
 export default function EmaChatWidget() {
   const location = useLocation();
-  const isAdminRoute = location.pathname.startsWith("/admin");
+  const isHiddenRoute =
+    location.pathname.startsWith("/admin") ||
+    location.pathname === "/login" ||
+    location.pathname === "/register";
   const { session } = useAuthSession();
 
   const {
@@ -364,7 +367,7 @@ export default function EmaChatWidget() {
     void sendMessage(input);
   };
 
-  if (isAdminRoute || !readerSettings.emaWidgetEnabled) {
+  if (isHiddenRoute || !readerSettings.emaWidgetEnabled) {
     return null;
   }
 

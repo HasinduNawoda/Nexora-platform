@@ -34,6 +34,7 @@ public class CommentService {
 
     private static final int MAX_PAGE_SIZE = 50;
     private static final int MAX_COMMENT_LENGTH = 1000;
+    private static final String PUBLIC_ADMIN_DISPLAY_NAME = "admin";
     private static final Pattern CONTROL_CHARS = Pattern.compile("[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\x7F]");
 
     private final ArticleRepository articleRepository;
@@ -103,7 +104,8 @@ public class CommentService {
 
         ArticleComment comment = new ArticleComment();
         comment.setArticle(article);
-        comment.setAuthorUsername(username);
+        // Never persist or leak the secret admin login username publicly on comments.
+        comment.setAuthorUsername(isAdmin ? PUBLIC_ADMIN_DISPLAY_NAME : username);
         comment.setAuthorRole(isAdmin ? SecurityRoles.ADMIN : SecurityRoles.USER);
         comment.setBody(sanitizedBody);
 
@@ -116,7 +118,10 @@ public class CommentService {
             // Flatten replies deeper than 1 level to the root thread while preserving @replyToUsername.
             ArticleComment rootParent = target.getParentComment() != null ? target.getParentComment() : target;
             comment.setParentComment(rootParent);
-            comment.setReplyToUsername(target.getAuthorUsername());
+            String targetPublicName = SecurityRoles.ADMIN.equals(target.getAuthorRole())
+                    ? PUBLIC_ADMIN_DISPLAY_NAME
+                    : target.getAuthorUsername();
+            comment.setReplyToUsername(targetPublicName);
         }
 
         if (!isAdmin) {
@@ -235,11 +240,20 @@ public class CommentService {
 
     private CommentResponse toResponse(ArticleComment comment, Authentication auth, List<CommentResponse> replies) {
         Long parentId = comment.getParentComment() != null ? comment.getParentComment().getId() : null;
+        String publicAuthorUsername = SecurityRoles.ADMIN.equals(comment.getAuthorRole())
+                ? PUBLIC_ADMIN_DISPLAY_NAME
+                : comment.getAuthorUsername();
+        String publicReplyToUsername = (comment.getParentComment() != null
+                && SecurityRoles.ADMIN.equals(comment.getParentComment().getAuthorRole())
+                && comment.getReplyToUsername() != null
+                && comment.getReplyToUsername().equals(comment.getParentComment().getAuthorUsername()))
+                ? PUBLIC_ADMIN_DISPLAY_NAME
+                : comment.getReplyToUsername();
         return new CommentResponse(
                 comment.getId(),
                 parentId,
-                comment.getReplyToUsername(),
-                comment.getAuthorUsername(),
+                publicReplyToUsername,
+                publicAuthorUsername,
                 comment.getAuthorRole(),
                 comment.getBody(),
                 comment.getCreatedAt() != null ? comment.getCreatedAt().toString() : null,
