@@ -117,7 +117,7 @@ export default function ReaderAuthPage() {
 
   return (
     <div className={styles.page}>
-      <div className="mb-6 flex flex-col items-center gap-2">
+      <div className="mb-4 flex flex-col items-center gap-1.5">
         <Logo size="lg" />
         <p className="font-mono text-xs text-slate-500">Personalized AI &amp; Tech Signal</p>
       </div>
@@ -156,12 +156,14 @@ export default function ReaderAuthPage() {
           inert={isSignUp || undefined}
         >
           <div className={styles.formInner}>
-            <h1 className="mb-1 font-display text-2xl font-bold text-[#0B0F1A]">Reader sign in</h1>
-            <p className="mb-6 text-sm text-slate-500">
+            <h1 className="mb-1 font-display text-2xl font-bold text-[#0B0F1A]">
+              Reader <span className="nexora-text-gradient">sign in</span>
+            </h1>
+            <p className="mb-4 text-sm text-slate-500">
               Access your personalized feed and saved stories.
             </p>
 
-            <form onSubmit={handleSignIn} noValidate className="space-y-4">
+            <form onSubmit={handleSignIn} noValidate className="space-y-3.5">
               {/* Hidden honeypot trap for automated credential-stuffing bots */}
               <div
                 aria-hidden="true"
@@ -194,14 +196,14 @@ export default function ReaderAuthPage() {
                   value={signInUsername}
                   onChange={(e) => setSignInUsername(e.target.value)}
                   required
-                  className="nexora-input w-full rounded-md px-3 py-2 text-sm text-[#0B0F1A]"
+                  className="nexora-input w-full rounded-md px-3 py-1.5 text-sm text-[#0B0F1A]"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="login-password"
-                  className="mb-1.5 block font-mono text-xs font-medium uppercase tracking-wide text-slate-600"
+                  className="mb-1 block font-mono text-xs font-medium uppercase tracking-wide text-slate-600"
                 >
                   Password
                 </label>
@@ -215,13 +217,13 @@ export default function ReaderAuthPage() {
                     onChange={(e) => setSignInPassword(e.target.value)}
                     required
                     placeholder="••••••••"
-                    className="nexora-input w-full rounded-md px-3 py-2 pr-14 text-sm text-[#0B0F1A]"
+                    className="nexora-input w-full rounded-md px-3 py-1.5 pr-14 text-sm text-[#0B0F1A]"
                   />
                   <button
                     type="button"
                     onClick={() => setShowSignInPassword((s) => !s)}
                     aria-label={showSignInPassword ? "Hide password" : "Show password"}
-                    className="absolute right-2.5 top-2 cursor-pointer font-mono text-xs text-slate-400 hover:text-slate-600"
+                    className="absolute right-2.5 top-1.5 cursor-pointer font-mono text-xs text-slate-400 hover:text-slate-600"
                     tabIndex={-1}
                   >
                     {showSignInPassword ? "Hide" : "Show"}
@@ -252,13 +254,13 @@ export default function ReaderAuthPage() {
             <div className={styles.imgTextSlot}>
               <div className={`${styles.imgText} ${styles.mUp}`}>
                 <h2 className="mb-2 font-display text-xl font-bold text-white">New to Nexora?</h2>
-                <p className="text-xs leading-relaxed text-slate-300">
+                <p className="text-xs leading-relaxed text-white/90">
                   Create an account for tailored AI &amp; tech coverage, saved stories, and threaded discussions.
                 </p>
               </div>
               <div className={`${styles.imgText} ${styles.mIn}`}>
                 <h2 className="mb-2 font-display text-xl font-bold text-white">Already a reader?</h2>
-                <p className="text-xs leading-relaxed text-slate-300">
+                <p className="text-xs leading-relaxed text-white/90">
                   Sign in to access your personalized signal feed, reading history, and bookmarks.
                 </p>
               </div>
@@ -281,12 +283,14 @@ export default function ReaderAuthPage() {
             inert={!isSignUp || undefined}
           >
             <div className={styles.formInner}>
-              <h1 className="mb-1 font-display text-2xl font-bold text-[#0B0F1A]">Create account</h1>
-              <p className="mb-5 text-sm text-slate-500">
+              <h1 className="mb-0.5 font-display text-2xl font-bold text-[#0B0F1A]">
+                Create <span className="nexora-text-gradient">account</span>
+              </h1>
+              <p className="mb-3.5 text-sm text-slate-500">
                 Tell Nexora what you care about to get tailored stories.
               </p>
 
-              <form onSubmit={handleSignUp} noValidate className="space-y-3.5">
+              <form onSubmit={handleSignUp} noValidate className="space-y-2.5">
                 {/* Hidden honeypot trap */}
                 <div
                   aria-hidden="true"
@@ -320,9 +324,9 @@ export default function ReaderAuthPage() {
                     onChange={(e) => setSignUpUsername(e.target.value)}
                     required
                     placeholder="e.g. alex_dev"
-                    className="nexora-input w-full rounded-md px-3 py-2 text-sm text-[#0B0F1A]"
+                    className="nexora-input w-full rounded-md px-3 py-1.5 text-sm text-[#0B0F1A]"
                   />
-                  <p className="mt-1 font-mono text-[11px] text-slate-400">
+                  <p className="mt-0.5 font-mono text-[10.5px] text-slate-400">
                     3–32 chars: letters, numbers, dot, underscore, hyphen
                   </p>
                 </div>
@@ -342,7 +346,7 @@ export default function ReaderAuthPage() {
                     value={signUpEmail}
                     onChange={(e) => setSignUpEmail(e.target.value)}
                     placeholder="you@example.com"
-                    className="nexora-input w-full rounded-md px-3 py-2 text-sm text-[#0B0F1A]"
+                    className="nexora-input w-full rounded-md px-3 py-1.5 text-sm text-[#0B0F1A]"
                   />
                 </div>
 
@@ -363,13 +367,13 @@ export default function ReaderAuthPage() {
                       onChange={(e) => setSignUpPassword(e.target.value)}
                       required
                       placeholder="At least 8 characters"
-                      className="nexora-input w-full rounded-md px-3 py-2 pr-14 text-sm text-[#0B0F1A]"
+                      className="nexora-input w-full rounded-md px-3 py-1.5 pr-14 text-sm text-[#0B0F1A]"
                     />
                     <button
                       type="button"
                       onClick={() => setShowSignUpPassword((s) => !s)}
                       aria-label={showSignUpPassword ? "Hide password" : "Show password"}
-                      className="absolute right-2.5 top-2 cursor-pointer font-mono text-xs text-slate-400 hover:text-slate-600"
+                      className="absolute right-2.5 top-1.5 cursor-pointer font-mono text-xs text-slate-400 hover:text-slate-600"
                       tabIndex={-1}
                     >
                       {showSignUpPassword ? "Hide" : "Show"}
@@ -393,7 +397,7 @@ export default function ReaderAuthPage() {
                     onChange={(e) => setSignUpConfirm(e.target.value)}
                     required
                     placeholder="Repeat password"
-                    className="nexora-input w-full rounded-md px-3 py-2 text-sm text-[#0B0F1A]"
+                    className="nexora-input w-full rounded-md px-3 py-1.5 text-sm text-[#0B0F1A]"
                   />
                 </div>
 
