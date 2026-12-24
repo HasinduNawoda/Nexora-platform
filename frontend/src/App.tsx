@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import ScrollToTop from "./components/ScrollToTop";
 import NewsFeed from "./pages/admin/NewsFeed";
 import GmailCallback from "./pages/admin/GmailCallback";
+import RegisteredUsers from "./pages/admin/RegisteredUsers";
 import Homepage from "./pages/Homepage";
 import ArticlePage from "./pages/ArticlePage";
 import About from "./pages/About";
@@ -141,6 +142,7 @@ export default function App() {
         <Route path="/admin/articles/:id/edit" element={<ProtectedRoute><ArticleEditor /></ProtectedRoute>} />
         <Route path="/admin/categories" element={<ProtectedRoute><CategoryManager /></ProtectedRoute>} />
         <Route path="/admin/news-feed" element={<ProtectedRoute><NewsFeed /></ProtectedRoute>} />
+        <Route path="/admin/users" element={<ProtectedRoute><RegisteredUsers /></ProtectedRoute>} />
       </Routes>
       <EmaChatWidget />
       </EmaProvider>
