@@ -4,9 +4,17 @@ import type { Article, CategoryFilter } from "../types";
 import { fetchArticles, getArticles, subscribe } from "../lib/store";
 import Header from "../components/Header";
 import ArticleRow from "../components/ArticleRow";
+import Pagination from "../components/Pagination";
 import Footer from "../components/Footer";
 import loadingGif from "../assets/loading.gif";
 import emptyStateGif from "../assets/empty-state.gif";
+
+const PAGE_SIZE = 4;
+
+function parsePageParam(raw: string | null): number {
+  const num = Number(raw);
+  return Number.isInteger(num) && num >= 1 ? num : 1;
+}
 
 export default function Homepage() {
   const navigate = useNavigate();
@@ -26,22 +34,42 @@ export default function Homepage() {
   const [activeCategory, setActiveCategoryState] = useState<CategoryFilter>(
     () => searchParams.get("category") ?? "All"
   );
+  const [currentPage, setCurrentPageState] = useState<number>(
+    () => parsePageParam(searchParams.get("page"))
+  );
 
   // The useState initializer above only runs on first mount. Clicking a
   // footer/header category link while already on Homepage updates the URL
   // but does NOT remount this component, so without this effect
   // activeCategory would silently go stale and ignore the new URL.
   useEffect(() => {
-    const next = searchParams.get("category") ?? "All";
-    setActiveCategoryState((current) => (current === next ? current : next));
+    const nextCat = searchParams.get("category") ?? "All";
+    const nextPage = parsePageParam(searchParams.get("page"));
+    setActiveCategoryState((current) => (current === nextCat ? current : nextCat));
+    setCurrentPageState((current) => (current === nextPage ? current : nextPage));
   }, [searchParams]);
+
+  const updateUrlParams = (category: CategoryFilter, page: number) => {
+    const params: Record<string, string> = {};
+    if (category !== "All") params.category = category;
+    if (page > 1) params.page = String(page);
+    setSearchParams(params, { replace: true });
+  };
 
   const setActiveCategory = (category: CategoryFilter) => {
     setActiveCategoryState(category);
-    setSearchParams(category === "All" ? {} : { category }, { replace: true });
+    setCurrentPageState(1);
+    updateUrlParams(category, 1);
   };
 
-  const [query, setQuery] = useState("");
+  const [query, setQueryState] = useState("");
+  const setQuery = (nextQuery: string) => {
+    setQueryState(nextQuery);
+    if (currentPage !== 1) {
+      setCurrentPageState(1);
+      updateUrlParams(activeCategory, 1);
+    }
+  };
   const [hoveredId, setHoveredId] = useState<number | null>(null);
 
   // Clicking the logo is a full reset: back to "/", every filter cleared,
@@ -112,6 +140,18 @@ export default function Homepage() {
   const rest = filtered.filter((a) => a.id !== featured?.id);
   const ordered = featured ? [featured, ...rest] : rest;
 
+  const totalPages = Math.max(1, Math.ceil(ordered.length / PAGE_SIZE));
+  const safePage = Math.min(Math.max(1, currentPage), totalPages);
+  const startIndex = (safePage - 1) * PAGE_SIZE;
+  const pagedArticles = ordered.slice(startIndex, startIndex + PAGE_SIZE);
+
+  const handlePageChange = (page: number) => {
+    const bounded = Math.min(Math.max(1, page), totalPages);
+    setCurrentPageState(bounded);
+    updateUrlParams(activeCategory, bounded);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
   return (
     <div className="min-h-screen bg-[#F7F8FA]">
       <Header
@@ -130,7 +170,9 @@ export default function Homepage() {
             Latest signal
           </h2>
           <span className="font-mono text-xs text-slate-400">
-            {ordered.length} {ordered.length === 1 ? "story" : "stories"}
+            {ordered.length > PAGE_SIZE
+              ? `Showing ${startIndex + 1}–${startIndex + pagedArticles.length} of ${ordered.length} stories`
+              : `${ordered.length} ${ordered.length === 1 ? "story" : "stories"}`}
           </span>
         </div>
 
@@ -140,16 +182,23 @@ export default function Homepage() {
               <img src={loadingGif} alt="Loading" className="mx-auto h-16 w-16" />
               <p className="mt-3 font-mono text-sm text-slate-400">Loading stories…</p>
             </div>
-          ) : ordered.length > 0 ? (
-            ordered.map((article) => (
-              <ArticleRow
-                key={article.id}
-                article={article}
-                isHovered={hoveredId === article.id}
-                onHover={setHoveredId}
-                eyebrow={article.id === featured?.id ? "Lead story" : undefined}
+          ) : pagedArticles.length > 0 ? (
+            <>
+              {pagedArticles.map((article) => (
+                <ArticleRow
+                  key={article.id}
+                  article={article}
+                  isHovered={hoveredId === article.id}
+                  onHover={setHoveredId}
+                  eyebrow={article.id === featured?.id ? "Lead story" : undefined}
+                />
+              ))}
+              <Pagination
+                currentPage={safePage}
+                totalPages={totalPages}
+                onPageChange={handlePageChange}
               />
-            ))
+            </>
           ) : allArticles.length === 0 ? (
             // Genuinely no published articles anywhere yet (fresh site).
             <div data-state="no-articles" className="py-16 text-center">

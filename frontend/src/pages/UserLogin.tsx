@@ -152,12 +152,6 @@ export default function UserLogin() {
             </Link>
           </div>
         </div>
-
-        <div className="mt-5 flex items-center justify-end font-mono text-xs text-slate-400">
-          <Link to="/admin/login" className="hover:text-[#0B0F1A]">
-            Editorial admin
-          </Link>
-        </div>
       </div>
     </div>
   );
