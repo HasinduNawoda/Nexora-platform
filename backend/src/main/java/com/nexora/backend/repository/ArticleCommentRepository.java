@@ -20,6 +20,8 @@ public interface ArticleCommentRepository extends JpaRepository<ArticleComment, 
 
     List<ArticleComment> findByParentCommentIdInOrderByCreatedAtAsc(Collection<Long> parentIds);
 
+    List<ArticleComment> findByParentCommentIdInOrderByCreatedAtAsc(Collection<Long> parentIds, Pageable pageable);
+
     @Modifying
     @Query("DELETE FROM ArticleComment c WHERE c.parentComment.id = :parentId")
     void deleteByParentCommentId(@Param("parentId") Long parentId);

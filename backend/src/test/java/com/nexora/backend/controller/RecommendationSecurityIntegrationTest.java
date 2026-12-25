@@ -22,6 +22,7 @@ import com.nexora.backend.security.SecurityRoles;
 import com.nexora.backend.security.TokenRevocationService;
 import com.nexora.backend.service.ArticleIndexingService;
 import com.nexora.backend.service.MlServiceClient;
+import com.nexora.backend.service.RecommendationRateLimiter;
 import com.nexora.backend.service.RecommendationService;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterAll;
@@ -66,6 +67,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         GlobalExceptionHandler.class,
         MlServiceClient.class,
         ArticleIndexingService.class,
+        RecommendationRateLimiter.class,
         RecommendationService.class
 })
 class RecommendationSecurityIntegrationTest {
@@ -271,5 +273,31 @@ class RecommendationSecurityIntegrationTest {
                 .andExpect(jsonPath("$.fallbackUsed").value(true))
                 .andExpect(jsonPath("$.items", hasSize(2)))
                 .andExpect(jsonPath("$.items[0].id").value(101));
+    }
+
+    @Test
+    void rateLimitsExcessiveRecommendationRequestsPerUser() throws Exception {
+        ReaderUser floodBob = new ReaderUser();
+        floodBob.setId(99L);
+        floodBob.setUsername("flood_bob");
+        floodBob.setUsernameNormalized("flood_bob");
+        when(readerUserRepository.findByUsernameNormalized("flood_bob")).thenReturn(Optional.of(floodBob));
+        when(preferenceRepository.findByUserId(99L)).thenReturn(Optional.empty());
+        when(stateRepository.findExcludedArticleIdsByUserId(99L)).thenReturn(List.of());
+        when(interactionRepository.findTop100ByUserIdOrderByCreatedAtDesc(99L)).thenReturn(List.of());
+
+        when(jwtUtil.isTokenValid("flood-jwt")).thenReturn(true);
+        when(jwtUtil.extractUsername("flood-jwt")).thenReturn("flood_bob");
+        when(jwtUtil.extractRole("flood-jwt")).thenReturn(SecurityRoles.USER);
+
+        for (int i = 0; i < RecommendationRateLimiter.MAX_REQUESTS_PER_USER_PER_MINUTE; i++) {
+            mockMvc.perform(get("/api/recommendations")
+                            .header("Authorization", "Bearer flood-jwt"))
+                    .andExpect(status().isOk());
+        }
+
+        mockMvc.perform(get("/api/recommendations")
+                        .header("Authorization", "Bearer flood-jwt"))
+                .andExpect(status().isTooManyRequests());
     }
 }

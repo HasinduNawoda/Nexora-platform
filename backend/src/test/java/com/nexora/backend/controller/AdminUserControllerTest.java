@@ -76,8 +76,11 @@ class AdminUserControllerTest {
         bob.setUsername("bob");
         bob.setUsernameNormalized("bob");
         bob.setEmail(null);
+        bob.setAvatarUrl("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB");
         bob.setPasswordHash("another-secret");
         bob.setCreatedAt(Instant.parse("2026-04-02T08:00:00Z"));
+
+        alice.setAvatarUrl("https://res.cloudinary.com/demo/image/upload/alice.png");
 
         when(readerUserRepository.findByUsernameNormalized("alice")).thenReturn(Optional.of(alice));
     }
@@ -103,7 +106,9 @@ class AdminUserControllerTest {
                 .andExpect(jsonPath("$.items", hasSize(2)))
                 .andExpect(jsonPath("$.totalElements").value(2))
                 .andExpect(jsonPath("$.items[0].username").value("bob"))
+                .andExpect(jsonPath("$.items[0].avatarUrl").doesNotExist())
                 .andExpect(jsonPath("$.items[1].username").value("alice"))
+                .andExpect(jsonPath("$.items[1].avatarUrl").value("https://res.cloudinary.com/demo/image/upload/alice.png"))
                 .andExpect(jsonPath("$.items[1].email").value("alice@nexora.dev"))
                 .andExpect(jsonPath("$.items[1].createdAt").value("2026-04-01T10:00:00Z"))
                 .andExpect(jsonPath("$.items[1].lastLoginAt").value("2026-04-10T12:30:00Z"))

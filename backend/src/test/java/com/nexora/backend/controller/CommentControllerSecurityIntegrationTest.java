@@ -159,7 +159,7 @@ class CommentControllerSecurityIntegrationTest {
         reply.setAuthorRole(SecurityRoles.ADMIN);
         reply.setBody("Official release is next week.");
         reply.setCreatedAt(Instant.parse("2026-04-10T10:05:00Z"));
-        when(commentRepository.findByParentCommentIdInOrderByCreatedAtAsc(List.of(5L)))
+        when(commentRepository.findByParentCommentIdInOrderByCreatedAtAsc(eq(List.of(5L)), any(Pageable.class)))
                 .thenReturn(List.of(reply));
         when(commentRepository.countByArticleId(10L)).thenReturn(2L);
 

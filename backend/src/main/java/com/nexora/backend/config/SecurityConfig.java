@@ -1,13 +1,20 @@
 package com.nexora.backend.config;
 
+import com.nexora.backend.security.ClientIpUtils;
 import com.nexora.backend.security.JwtFilter;
 import com.nexora.backend.security.OriginVerifyFilter;
+import com.nexora.backend.service.LoginSecurityService;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.lang.NonNull;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -19,6 +26,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
+import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 
@@ -29,21 +37,71 @@ public class SecurityConfig {
     private final JwtFilter jwtFilter;
     private final String originVerifySecret;
     private final boolean originVerifyRequired;
+    private final boolean trustProxyHeaders;
+    private final ObjectProvider<LoginSecurityService> loginSecurityServiceProvider;
 
     public SecurityConfig(
             JwtFilter jwtFilter,
             String originVerifySecret) {
-        this(jwtFilter, originVerifySecret, false);
+        this(jwtFilter, originVerifySecret, false, false, null);
+    }
+
+    public SecurityConfig(
+            JwtFilter jwtFilter,
+            String originVerifySecret,
+            boolean originVerifyRequired) {
+        this(jwtFilter, originVerifySecret, originVerifyRequired, false, null);
     }
 
     @Autowired
     public SecurityConfig(
             JwtFilter jwtFilter,
             @Value("${security.origin-verify-secret:}") String originVerifySecret,
-            @Value("${security.origin-verify-required:false}") boolean originVerifyRequired) {
+            @Value("${security.origin-verify-required:false}") boolean originVerifyRequired,
+            @Value("${chat.trust-proxy-headers:false}") boolean trustProxyHeaders,
+            ObjectProvider<LoginSecurityService> loginSecurityServiceProvider) {
         this.jwtFilter = jwtFilter;
         this.originVerifySecret = originVerifySecret;
         this.originVerifyRequired = originVerifyRequired;
+        this.trustProxyHeaders = trustProxyHeaders;
+        this.loginSecurityServiceProvider = loginSecurityServiceProvider;
+    }
+
+    private OncePerRequestFilter honeypotQuarantineFilter() {
+        return new OncePerRequestFilter() {
+            @Override
+            protected void doFilterInternal(
+                    @NonNull HttpServletRequest request,
+                    @NonNull HttpServletResponse response,
+                    @NonNull FilterChain filterChain) throws ServletException, IOException {
+                LoginSecurityService securityService = loginSecurityServiceProvider != null
+                        ? loginSecurityServiceProvider.getIfAvailable()
+                        : null;
+                String path = request.getRequestURI();
+                if (securityService != null && shouldEnforceQuarantine(path)) {
+                    String clientIp = ClientIpUtils.resolve(request, trustProxyHeaders);
+                    if (securityService.isQuarantined(clientIp)) {
+                        writeAuthError(response, 429, "Access temporarily blocked due to suspicious activity.");
+                        return;
+                    }
+                }
+                filterChain.doFilter(request, response);
+            }
+        };
+    }
+
+    private boolean shouldEnforceQuarantine(String path) {
+        if (path == null) {
+            return false;
+        }
+        return "/api/chat".equals(path)
+                || "/api/articles/search".equals(path)
+                || (path.startsWith("/api/articles/") && path.contains("/comments"))
+                || "/api/auth/login".equals(path)
+                || "/api/auth/user/login".equals(path)
+                || "/api/auth/register".equals(path)
+                || path.startsWith("/api/user/")
+                || path.startsWith("/api/recommendations");
     }
 
     @Bean
@@ -124,6 +182,7 @@ public class SecurityConfig {
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(honeypotQuarantineFilter(), JwtFilter.class)
                 .addFilterBefore(new OriginVerifyFilter(originVerifySecret, originVerifyRequired), JwtFilter.class);
 
         return http.build();

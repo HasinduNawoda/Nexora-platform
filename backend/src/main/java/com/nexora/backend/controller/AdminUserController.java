@@ -42,14 +42,19 @@ public class AdminUserController {
                         trimmedQuery, trimmedQuery, pageable);
 
         List<AdminUserSummaryResponse> items = usersPage.getContent().stream()
-                .map(user -> new AdminUserSummaryResponse(
-                        user.getId(),
-                        user.getUsername(),
-                        user.getEmail(),
-                        user.getAvatarUrl(),
-                        user.getCreatedAt() != null ? user.getCreatedAt().toString() : null,
-                        user.getLastLoginAt() != null ? user.getLastLoginAt().toString() : null
-                ))
+                .map(user -> {
+                    String avatar = user.getAvatarUrl();
+                    // Omit large inline base64 data: avatars from bulk admin tables to avoid tens-of-MB payloads.
+                    String safeListAvatar = (avatar != null && avatar.startsWith("data:")) ? null : avatar;
+                    return new AdminUserSummaryResponse(
+                            user.getId(),
+                            user.getUsername(),
+                            user.getEmail(),
+                            safeListAvatar,
+                            user.getCreatedAt() != null ? user.getCreatedAt().toString() : null,
+                            user.getLastLoginAt() != null ? user.getLastLoginAt().toString() : null
+                    );
+                })
                 .toList();
 
         return ResponseEntity.ok(new AdminUsersPageResponse(

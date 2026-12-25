@@ -25,6 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import javax.sql.DataSource;
+import java.sql.Connection;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -69,8 +71,13 @@ public class ArticleController {
     @Autowired(required = false)
     private SecurityStateStore securityStateStore;
 
+    @Autowired(required = false)
+    private DataSource dataSource;
+
     @Value("${chat.trust-proxy-headers:false}")
     private boolean trustProxyHeaders;
+
+    private volatile Boolean postgresDb = null;
 
     private final Map<String, Long> recentViews = new LinkedHashMap<>(256, 0.75f, true) {
         @Override
@@ -216,6 +223,26 @@ public class ArticleController {
         });
     }
 
+    private boolean isPostgreSql() {
+        Boolean cached = postgresDb;
+        if (cached != null) {
+            return cached;
+        }
+        if (dataSource == null) {
+            postgresDb = false;
+            return false;
+        }
+        try (Connection conn = dataSource.getConnection()) {
+            String product = conn.getMetaData().getDatabaseProductName();
+            boolean isPg = product != null && product.toLowerCase(Locale.ROOT).contains("postgresql");
+            postgresDb = isPg;
+            return isPg;
+        } catch (Exception e) {
+            postgresDb = false;
+            return false;
+        }
+    }
+
     private String buildTsQuery(String raw) {
         String[] parts = raw.toLowerCase(Locale.ROOT).split("[^a-z0-9]+");
         List<String> tokens = new ArrayList<>();
@@ -253,7 +280,7 @@ public class ArticleController {
         } else {
             String tsQuery = buildTsQuery(trimmed);
             List<Article> ftsResults = null;
-            if (!tsQuery.isEmpty()) {
+            if (!tsQuery.isEmpty() && isPostgreSql()) {
                 try {
                     ftsResults = articleRepository.searchPublishedByKeywords(
                             ArticleStatus.PUBLISHED.name(), -1L, tsQuery, MAX_SEARCH_RESULTS);
@@ -261,7 +288,8 @@ public class ArticleController {
                     ftsResults = null;
                 }
             }
-            if (ftsResults != null && !ftsResults.isEmpty()) {
+            if (ftsResults != null) {
+                // On PostgreSQL, an empty tsvector result is authoritative; never degrade to full-table LIKE scans.
                 results = ftsResults;
             } else {
                 results = articleRepository.searchByStatusAndQuery(

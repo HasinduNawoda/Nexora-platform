@@ -33,6 +33,8 @@ import java.util.regex.Pattern;
 public class CommentService {
 
     private static final int MAX_PAGE_SIZE = 50;
+    private static final int MAX_REPLIES_PER_PAGE = 250;
+    private static final int MAX_REPLIES_PER_PARENT = 50;
     private static final int MAX_COMMENT_LENGTH = 1000;
     private static final String PUBLIC_ADMIN_DISPLAY_NAME = "admin";
     private static final Pattern CONTROL_CHARS = Pattern.compile("[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\x7F]");
@@ -182,15 +184,18 @@ public class CommentService {
             return Map.of();
         }
 
-        List<ArticleComment> replies = commentRepository.findByParentCommentIdInOrderByCreatedAtAsc(parentIds);
+        List<ArticleComment> replies = commentRepository.findByParentCommentIdInOrderByCreatedAtAsc(
+                parentIds, PageRequest.of(0, MAX_REPLIES_PER_PAGE));
         Map<Long, List<CommentResponse>> grouped = new LinkedHashMap<>();
         for (ArticleComment reply : replies) {
             if (reply.getParentComment() == null || reply.getParentComment().getId() == null) {
                 continue;
             }
             Long rootId = reply.getParentComment().getId();
-            grouped.computeIfAbsent(rootId, k -> new ArrayList<>())
-                    .add(toResponse(reply, auth, List.of()));
+            List<CommentResponse> bucket = grouped.computeIfAbsent(rootId, k -> new ArrayList<>());
+            if (bucket.size() < MAX_REPLIES_PER_PARENT) {
+                bucket.add(toResponse(reply, auth, List.of()));
+            }
         }
         return grouped;
     }

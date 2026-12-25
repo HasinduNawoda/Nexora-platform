@@ -132,7 +132,7 @@ public class AuthController {
         String username = request.getUsername().trim();
         String normalized = username.toLowerCase(Locale.ROOT);
 
-        loginSecurityService.checkLoginAllowed(clientIp, normalized);
+        loginSecurityService.checkRegistrationAllowed(clientIp, normalized);
 
         if (request.getWebsite() != null && !request.getWebsite().isBlank()) {
             loginSecurityService.recordHoneypotTrigger(
@@ -197,7 +197,7 @@ public class AuthController {
         String username = request.getUsername().trim();
         String normalized = username.toLowerCase(Locale.ROOT);
 
-        loginSecurityService.checkLoginAllowed(clientIp, normalized);
+        loginSecurityService.checkRegistrationAllowed(clientIp, normalized);
 
         if (request.getWebsite() != null && !request.getWebsite().isBlank()) {
             loginSecurityService.recordHoneypotTrigger(

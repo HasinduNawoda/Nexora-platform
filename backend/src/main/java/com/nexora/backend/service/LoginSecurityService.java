@@ -32,9 +32,11 @@ public class LoginSecurityService {
     private static final Logger log = LoggerFactory.getLogger(LoginSecurityService.class);
 
     static final int MAX_LOGIN_REQUESTS_PER_MINUTE = 10;
+    static final int MAX_REGISTRATIONS_PER_HOUR = 5;
     static final int MAX_FAILED_ATTEMPTS = 5;
     static final int MAX_GLOBAL_FAILED_ATTEMPTS_PER_USER = 20;
     static final long RATE_WINDOW_MS = 60_000L;
+    static final long REGISTRATION_WINDOW_MS = 60 * 60_000L;
     static final long LOCKOUT_DURATION_MS = 15 * 60_000L;
     static final long HONEYPOT_BAN_DURATION_MS = 30 * 60_000L;
     static final int MAX_TRACKED_KEYS = 10_000;
@@ -67,6 +69,7 @@ public class LoginSecurityService {
     private final SecurityStateStore stateStore;
     private final Map<String, Long> quarantinedIps = new LinkedHashMap<>(256, 0.75f, true);
     private final Map<String, Deque<Long>> loginIpWindows = new LinkedHashMap<>(256, 0.75f, true);
+    private final Map<String, Deque<Long>> registrationIpWindows = new LinkedHashMap<>(256, 0.75f, true);
     private final Map<String, FailedTracker> failedAttempts = new LinkedHashMap<>(256, 0.75f, true);
     private final Deque<SecurityEvent> recentEvents = new ArrayDeque<>(MAX_SECURITY_EVENTS);
 
@@ -132,6 +135,36 @@ public class LoginSecurityService {
             throw new RateLimitExceededException("Too many login requests. Please wait a minute and try again.");
         }
         timestamps.addLast(now);
+    }
+
+    /**
+     * Enforces quarantine and a stricter persistent hourly registration cap per IP to curb bulk account spam.
+     */
+    public synchronized void checkRegistrationAllowed(String clientIp, String username) {
+        checkLoginAllowed(clientIp, username);
+        long now = clock.millis();
+        String ip = normalizeKey(clientIp);
+        if (stateStore != null) {
+            Boolean allowed = stateStore.tryIncrementWindow(
+                    "reg_hr:" + ip, REGISTRATION_WINDOW_MS, MAX_REGISTRATIONS_PER_HOUR, now);
+            if (Boolean.FALSE.equals(allowed)) {
+                throw new RateLimitExceededException(
+                        "Too many accounts created from this network. Please try again later."
+                );
+            }
+            if (Boolean.TRUE.equals(allowed)) {
+                return;
+            }
+        }
+        evictIfNeeded(registrationIpWindows, MAX_TRACKED_KEYS);
+        Deque<Long> regTimestamps = registrationIpWindows.computeIfAbsent(ip, k -> new ArrayDeque<>());
+        pruneOlderThan(regTimestamps, now - REGISTRATION_WINDOW_MS);
+        if (regTimestamps.size() >= MAX_REGISTRATIONS_PER_HOUR) {
+            throw new RateLimitExceededException(
+                    "Too many accounts created from this network. Please try again later."
+            );
+        }
+        regTimestamps.addLast(now);
     }
 
     public synchronized void recordFailedAttempt(String clientIp, String username) {
@@ -228,11 +261,21 @@ public class LoginSecurityService {
         long now = clock.millis();
         String ip = normalizeKey(clientIp);
         Long until = quarantinedIps.get(ip);
+        if (until == null && stateStore != null) {
+            until = stateStore.getExpiryIfActive("quarantine:" + ip, now);
+            if (until != null) {
+                evictIfNeeded(quarantinedIps, MAX_TRACKED_KEYS);
+                quarantinedIps.put(ip, until);
+            }
+        }
         if (until == null) {
             return false;
         }
         if (now >= until) {
             quarantinedIps.remove(ip);
+            if (stateStore != null) {
+                stateStore.deleteKey("quarantine:" + ip);
+            }
             return false;
         }
         return true;

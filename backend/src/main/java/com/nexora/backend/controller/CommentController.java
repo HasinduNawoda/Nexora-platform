@@ -3,9 +3,13 @@ package com.nexora.backend.controller;
 import com.nexora.backend.dto.CommentResponse;
 import com.nexora.backend.dto.CommentsPageResponse;
 import com.nexora.backend.dto.CreateCommentRequest;
+import com.nexora.backend.security.ClientIpUtils;
 import com.nexora.backend.service.CommentRateLimiter;
 import com.nexora.backend.service.CommentService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -19,10 +23,20 @@ public class CommentController {
 
     private final CommentService commentService;
     private final CommentRateLimiter rateLimiter;
+    private final boolean trustProxyHeaders;
 
     public CommentController(CommentService commentService, CommentRateLimiter rateLimiter) {
+        this(commentService, rateLimiter, false);
+    }
+
+    @Autowired
+    public CommentController(
+            CommentService commentService,
+            CommentRateLimiter rateLimiter,
+            @Value("${chat.trust-proxy-headers:false}") boolean trustProxyHeaders) {
         this.commentService = commentService;
         this.rateLimiter = rateLimiter;
+        this.trustProxyHeaders = trustProxyHeaders;
     }
 
     @GetMapping
@@ -30,7 +44,9 @@ public class CommentController {
             @PathVariable String slug,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
-            Authentication authentication) {
+            Authentication authentication,
+            HttpServletRequest httpRequest) {
+        rateLimiter.checkReadAllowed(ClientIpUtils.resolve(httpRequest, trustProxyHeaders));
         return ResponseEntity.ok(commentService.getComments(slug, page, size, authentication));
     }
 

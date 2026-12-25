@@ -32,6 +32,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -47,7 +49,10 @@ public class RecommendationService {
     private static final int STAGE1_RECENT_LIMIT = 60;
     private static final int MAX_CANDIDATES = 80;
     private static final int MAX_RECOMMEND_LIMIT = 30;
+    private static final int MAX_CONCURRENT_ML_CALLS = 15;
     private static final Pattern READ_TIME_DIGITS = Pattern.compile("(\\d+)");
+
+    private final Semaphore mlBulkhead = new Semaphore(MAX_CONCURRENT_ML_CALLS);
 
     private final ReaderUserRepository readerUserRepository;
     private final UserPreferenceRepository preferenceRepository;
@@ -166,17 +171,30 @@ public class RecommendationService {
             ));
         }
 
-        // Stage 2: Call Python FastAPI ML Service; fall back gracefully if unavailable
-        Optional<MlServiceClient.MlRecommendResult> mlResult = mlServiceClient.recommend(
-                prefCategories,
-                prefDepth,
-                prefTech,
-                prefMedia,
-                signalPayloads,
-                seedVector,
-                mlCandidates,
-                limit
-        );
+        // Stage 2: Call Python FastAPI ML Service behind a bounded bulkhead; fall back gracefully if busy or offline
+        Optional<MlServiceClient.MlRecommendResult> mlResult = Optional.empty();
+        boolean acquired = false;
+        try {
+            acquired = mlBulkhead.tryAcquire(300, TimeUnit.MILLISECONDS);
+            if (acquired) {
+                mlResult = mlServiceClient.recommend(
+                        prefCategories,
+                        prefDepth,
+                        prefTech,
+                        prefMedia,
+                        signalPayloads,
+                        seedVector,
+                        mlCandidates,
+                        limit
+                );
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } finally {
+            if (acquired) {
+                mlBulkhead.release();
+            }
+        }
 
         if (mlResult.isPresent() && !mlResult.get().items().isEmpty()) {
             MlServiceClient.MlRecommendResult res = mlResult.get();

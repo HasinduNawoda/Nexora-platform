@@ -208,6 +208,11 @@ class AuthAndArticleSecurityIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(validBody))
                 .andExpect(status().isTooManyRequests());
+
+        // Quarantined IP is also blocked from non-auth API endpoints like /api/articles/search
+        mockMvc.perform(get("/api/articles/search").param("query", "public")
+                        .with(req -> { req.setRemoteAddr("198.51.100.88"); return req; }))
+                .andExpect(status().isTooManyRequests());
     }
 
     @Test
@@ -682,5 +687,50 @@ class AuthAndArticleSecurityIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(invalidSlugArticle))
                 .andExpect(status().isBadRequest());
+
+        // Registration cap blocks >5 registrations/hour from the same IP
+        when(readerUserRepository.existsByUsernameNormalized(anyString())).thenReturn(false);
+        when(readerUserRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(jwtUtil.generateToken(anyString(), eq(SecurityRoles.USER))).thenReturn("reg-jwt");
+        for (int i = 0; i < 5; i++) {
+            mockMvc.perform(post("/api/auth/register")
+                            .with(req -> { req.setRemoteAddr("198.51.100.245"); return req; })
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of(
+                                    "username", "rate_user_" + i,
+                                    "password", "StrongReader#2026"
+                            ))))
+                    .andExpect(status().isCreated());
+        }
+        mockMvc.perform(post("/api/auth/register")
+                        .with(req -> { req.setRemoteAddr("198.51.100.245"); return req; })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "username", "rate_user_6",
+                                "password", "StrongReader#2026"
+                        ))))
+                .andExpect(status().isTooManyRequests());
+
+        // On PostgreSQL, an empty tsvector search result must NOT fall back to full-table LIKE scan
+        ArticleController controller = new ArticleController();
+        javax.sql.DataSource pgDataSource = mock(javax.sql.DataSource.class);
+        java.sql.Connection pgConn = mock(java.sql.Connection.class);
+        java.sql.DatabaseMetaData pgMeta = mock(java.sql.DatabaseMetaData.class);
+        when(pgDataSource.getConnection()).thenReturn(pgConn);
+        when(pgConn.getMetaData()).thenReturn(pgMeta);
+        when(pgMeta.getDatabaseProductName()).thenReturn("PostgreSQL");
+
+        ArticleRepository isolatedRepo = mock(ArticleRepository.class);
+        when(isolatedRepo.searchPublishedByKeywords(eq("PUBLISHED"), eq(-1L), anyString(), eq(25)))
+                .thenReturn(List.of());
+        org.springframework.test.util.ReflectionTestUtils.setField(controller, "articleRepository", isolatedRepo);
+        org.springframework.test.util.ReflectionTestUtils.setField(controller, "dataSource", pgDataSource);
+
+        org.springframework.mock.web.MockHttpServletRequest searchReq =
+                new org.springframework.mock.web.MockHttpServletRequest("GET", "/api/articles/search");
+        searchReq.setRemoteAddr("198.51.100.249");
+        List<Article> emptyRes = controller.searchArticles("nonexistentterm", searchReq);
+        assertTrue(emptyRes.isEmpty());
+        verify(isolatedRepo, never()).searchByStatusAndQuery(any(), anyString(), any());
     }
 }

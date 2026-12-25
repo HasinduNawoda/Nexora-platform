@@ -7,6 +7,8 @@
 
 // Update this if the site is ever moved to a different domain.
 const SITE_ORIGIN = "https://nexora.hasindunawoda78.workers.dev";
+const MAX_API_BODY_BYTES = 11 * 1024 * 1024; // 11 MB edge cap above backend 10 MB multipart limit
+const SITEMAP_CACHE_SECONDS = 300;
 
 function resolveBackendOrigin(rawOrigin?: string): string | null {
   if (!rawOrigin) return null;
@@ -120,13 +122,25 @@ export default {
     }
 
     if (url.pathname === "/sitemap.xml") {
+      const cache = (caches as unknown as { default?: Cache })?.default;
+      const cacheKey = new Request(`${SITE_ORIGIN}/sitemap.xml`, { method: "GET" });
+      if (cache) {
+        const cached = await cache.match(cacheKey);
+        if (cached) {
+          return cached;
+        }
+      }
       const sitemap = await buildSitemap(backendOrigin, env.ORIGIN_VERIFY_SECRET);
       const headers = new Headers({
         "content-type": "application/xml; charset=utf-8",
-        "cache-control": "no-store",
+        "cache-control": `public, max-age=${SITEMAP_CACHE_SECONDS}, s-maxage=${SITEMAP_CACHE_SECONDS}`,
       });
       applySecurityHeaders(headers, false);
-      return new Response(sitemap, { headers });
+      const sitemapRes = new Response(sitemap, { headers });
+      if (cache) {
+        await cache.put(cacheKey, sitemapRes.clone());
+      }
+      return sitemapRes;
     }
 
     if (url.pathname.startsWith("/api/")) {
@@ -141,9 +155,32 @@ export default {
       const backendUrl = backendOrigin + url.pathname + url.search;
       const isBodyless = ["GET", "HEAD"].includes(request.method);
 
+      let requestBody: ArrayBuffer | undefined;
+      if (!isBodyless) {
+        const declaredLength = Number(request.headers.get("content-length") || "0");
+        if (Number.isFinite(declaredLength) && declaredLength > MAX_API_BODY_BYTES) {
+          const headers = new Headers({ "content-type": "application/json" });
+          applySecurityHeaders(headers, false);
+          return new Response(
+            JSON.stringify({ error: "Request payload exceeds maximum allowed size" }),
+            { status: 413, headers }
+          );
+        }
+        requestBody = await request.arrayBuffer();
+        if (requestBody.byteLength > MAX_API_BODY_BYTES) {
+          const headers = new Headers({ "content-type": "application/json" });
+          applySecurityHeaders(headers, false);
+          return new Response(
+            JSON.stringify({ error: "Request payload exceeds maximum allowed size" }),
+            { status: 413, headers }
+          );
+        }
+      }
+
       const forwardHeaders = new Headers(request.headers);
       forwardHeaders.delete("origin");
       forwardHeaders.delete("referer");
+      forwardHeaders.set("x-forwarded-proto", "https");
       const clientIp = request.headers.get("cf-connecting-ip");
       if (clientIp) {
         forwardHeaders.set("x-forwarded-for", clientIp);
@@ -163,7 +200,7 @@ export default {
       const response = await fetch(backendUrl, {
         method: request.method,
         headers: forwardHeaders,
-        body: isBodyless ? undefined : await request.arrayBuffer(),
+        body: requestBody,
       });
 
       const responseHeaders = new Headers(response.headers);
