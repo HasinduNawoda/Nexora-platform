@@ -6,6 +6,10 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -20,6 +24,7 @@ public class SecurityStateStore {
 
     private static final Logger log = LoggerFactory.getLogger(SecurityStateStore.class);
     private static final int PURGE_EVERY_N_WRITES = 50;
+    private static final int MAX_STATE_KEY_LENGTH = 255;
 
     private final JdbcTemplate jdbcTemplate;
     private final AtomicInteger writeCounter = new AtomicInteger(0);
@@ -66,18 +71,19 @@ public class SecurityStateStore {
         if (!ensureTable()) {
             return null;
         }
+        String safeKey = boundKey(key);
         try {
             List<Long> rows = jdbcTemplate.query(
                     "SELECT expires_at_ms FROM security_kv_state WHERE state_key = ?",
                     (rs, rowNum) -> rs.getLong("expires_at_ms"),
-                    key
+                    safeKey
             );
             if (rows.isEmpty()) {
                 return null;
             }
             long expiresAt = rows.get(0);
             if (nowMs >= expiresAt) {
-                deleteKey(key);
+                deleteKey(safeKey);
                 return null;
             }
             return expiresAt;
@@ -90,15 +96,16 @@ public class SecurityStateStore {
         if (!ensureTable()) {
             return;
         }
+        String safeKey = boundKey(key);
         try {
             int updated = jdbcTemplate.update(
                     "UPDATE security_kv_state SET num_val = 1, expires_at_ms = ? WHERE state_key = ?",
-                    expiresAtMs, key
+                    expiresAtMs, safeKey
             );
             if (updated == 0) {
                 jdbcTemplate.update(
                         "INSERT INTO security_kv_state (state_key, num_val, expires_at_ms) VALUES (?, 1, ?)",
-                        key, expiresAtMs
+                        safeKey, expiresAtMs
                 );
             }
             maybePurgeExpired(System.currentTimeMillis());
@@ -110,8 +117,9 @@ public class SecurityStateStore {
         if (!ensureTable()) {
             return;
         }
+        String safeKey = boundKey(key);
         try {
-            jdbcTemplate.update("DELETE FROM security_kv_state WHERE state_key = ?", key);
+            jdbcTemplate.update("DELETE FROM security_kv_state WHERE state_key = ?", safeKey);
         } catch (Exception ignored) {
         }
     }
@@ -142,6 +150,7 @@ public class SecurityStateStore {
         if (!ensureTable()) {
             return null;
         }
+        String safeKey = boundKey(key);
         try {
             if (isPostgreSql()) {
                 long newExpiry = nowMs + windowMs;
@@ -153,7 +162,7 @@ public class SecurityStateStore {
                                 "expires_at_ms = CASE WHEN security_kv_state.expires_at_ms <= ? THEN ? ELSE security_kv_state.expires_at_ms END " +
                                 "RETURNING num_val",
                         (rs, rowNum) -> rs.getLong(1),
-                        key, newExpiry, nowMs, nowMs, newExpiry
+                        safeKey, newExpiry, nowMs, nowMs, newExpiry
                 );
                 if (counts.isEmpty()) {
                     return null;
@@ -165,19 +174,19 @@ public class SecurityStateStore {
                 List<long[]> rows = jdbcTemplate.query(
                         "SELECT num_val, expires_at_ms FROM security_kv_state WHERE state_key = ?",
                         (rs, rowNum) -> new long[]{rs.getLong("num_val"), rs.getLong("expires_at_ms")},
-                        key
+                        safeKey
                 );
                 if (rows.isEmpty() || nowMs >= rows.get(0)[1]) {
                     long newExpiry = nowMs + windowMs;
                     if (rows.isEmpty()) {
                         jdbcTemplate.update(
                                 "INSERT INTO security_kv_state (state_key, num_val, expires_at_ms) VALUES (?, 1, ?)",
-                                key, newExpiry
+                                safeKey, newExpiry
                         );
                     } else {
                         jdbcTemplate.update(
                                 "UPDATE security_kv_state SET num_val = 1, expires_at_ms = ? WHERE state_key = ?",
-                                newExpiry, key
+                                newExpiry, safeKey
                         );
                     }
                     maybePurgeExpired(nowMs);
@@ -189,13 +198,29 @@ public class SecurityStateStore {
                 }
                 jdbcTemplate.update(
                         "UPDATE security_kv_state SET num_val = num_val + 1 WHERE state_key = ?",
-                        key
+                        safeKey
                 );
                 maybePurgeExpired(nowMs);
                 return true;
             }
         } catch (Exception e) {
             return null;
+        }
+    }
+
+    static String boundKey(String key) {
+        if (key == null) {
+            return "";
+        }
+        if (key.length() <= MAX_STATE_KEY_LENGTH) {
+            return key;
+        }
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(key.getBytes(StandardCharsets.UTF_8));
+            return "h:" + HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException e) {
+            return key.substring(0, MAX_STATE_KEY_LENGTH);
         }
     }
 

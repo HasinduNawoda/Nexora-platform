@@ -320,6 +320,9 @@ public class ArticleController {
     @GetMapping("/{slug}")
     @Transactional
     public ResponseEntity<Article> getArticleBySlug(@PathVariable String slug, HttpServletRequest httpRequest) {
+        if (slug == null || slug.length() > 200) {
+            return ResponseEntity.notFound().build();
+        }
         var found = isAuthenticatedAdmin()
                 ? articleRepository.findBySlug(slug)
                 : articleRepository.findBySlugAndStatus(slug, ArticleStatus.PUBLISHED);
@@ -386,8 +389,6 @@ public class ArticleController {
                     article.setFeatured(updatedArticle.isFeatured());
                     article.setStatus(updatedArticle.getStatus());
                     article.setImagePath(sanitizeImagePath(updatedArticle.getImagePath()));
-                    article.setMetaTitle(updatedArticle.getMetaTitle());
-                    article.setMetaDescription(updatedArticle.getMetaDescription());
                     article.setCategories(resolveCategories(updatedArticle.getCategories()));
                     Article saved = articleRepository.save(article);
                     if (articleIndexingService != null) {

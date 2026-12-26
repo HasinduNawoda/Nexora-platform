@@ -95,11 +95,11 @@ public class SecurityConfig {
             return false;
         }
         return "/api/chat".equals(path)
-                || "/api/articles/search".equals(path)
-                || (path.startsWith("/api/articles/") && path.contains("/comments"))
-                || "/api/auth/login".equals(path)
-                || "/api/auth/user/login".equals(path)
-                || "/api/auth/register".equals(path)
+                || "/api/articles".equals(path)
+                || path.startsWith("/api/articles/")
+                || "/api/categories".equals(path)
+                || path.startsWith("/api/categories/")
+                || path.startsWith("/api/auth/")
                 || path.startsWith("/api/user/")
                 || path.startsWith("/api/recommendations");
     }

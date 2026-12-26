@@ -257,5 +257,12 @@ class SecurityHardeningServiceTest {
         }
 
         verify(jdbc, times(1)).update(eq("DELETE FROM security_kv_state WHERE expires_at_ms <= ?"), anyLong());
+
+        String oversizedKey = "view:198.51.100.1|" + "a".repeat(300);
+        store.putExpiry(oversizedKey, 999_999L);
+        ArgumentCaptor<String> keyCaptor = ArgumentCaptor.forClass(String.class);
+        verify(jdbc, atLeastOnce()).update(startsWith("UPDATE security_kv_state"), any(), keyCaptor.capture());
+        assertTrue(keyCaptor.getValue().length() <= 255);
+        assertTrue(keyCaptor.getValue().startsWith("h:"));
     }
 }

@@ -12,6 +12,7 @@ import com.nexora.backend.repository.ArticleRepository;
 import com.nexora.backend.repository.CategoryRepository;
 import com.nexora.backend.repository.ReaderUserRepository;
 import com.nexora.backend.repository.UserPreferenceRepository;
+import com.nexora.backend.security.ArticleContentSanitizer;
 import com.nexora.backend.security.JwtFilter;
 import com.nexora.backend.security.JwtUtil;
 import com.nexora.backend.security.SecurityRoles;
@@ -43,6 +44,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(controllers = {AuthController.class, HoneypotController.class, ArticleController.class, UploadController.class, HealthController.class})
@@ -51,7 +53,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         JwtFilter.class,
         TokenRevocationService.class,
         GlobalExceptionHandler.class,
-        LoginSecurityService.class
+        LoginSecurityService.class,
+        ArticleContentSanitizer.class
 })
 @TestPropertySource(properties = {
         "chat.trust-proxy-headers=false"
@@ -209,8 +212,14 @@ class AuthAndArticleSecurityIntegrationTest {
                         .content(validBody))
                 .andExpect(status().isTooManyRequests());
 
-        // Quarantined IP is also blocked from non-auth API endpoints like /api/articles/search
+        // Quarantined IP is also blocked from non-auth API endpoints like /api/articles/search and /api/articles
         mockMvc.perform(get("/api/articles/search").param("query", "public")
+                        .with(req -> { req.setRemoteAddr("198.51.100.88"); return req; }))
+                .andExpect(status().isTooManyRequests());
+        mockMvc.perform(get("/api/articles")
+                        .with(req -> { req.setRemoteAddr("198.51.100.88"); return req; }))
+                .andExpect(status().isTooManyRequests());
+        mockMvc.perform(get("/api/articles/public-ai-post")
                         .with(req -> { req.setRemoteAddr("198.51.100.88"); return req; }))
                 .andExpect(status().isTooManyRequests());
     }
@@ -732,5 +741,42 @@ class AuthAndArticleSecurityIntegrationTest {
         List<Article> emptyRes = controller.searchArticles("nonexistentterm", searchReq);
         assertTrue(emptyRes.isEmpty());
         verify(isolatedRepo, never()).searchByStatusAndQuery(any(), anyString(), any());
+
+        // Reader login uses checkLoginAllowed (10/min), NOT the 5/hour registration quota
+        ReaderUser loginUser = new ReaderUser();
+        loginUser.setId(11L);
+        loginUser.setUsername("alex_login_test");
+        loginUser.setUsernameNormalized("alex_login_test");
+        loginUser.setPasswordHash(passwordEncoder.encode("StrongReader#2026"));
+        when(readerUserRepository.findByUsernameNormalized("alex_login_test")).thenReturn(Optional.of(loginUser));
+        when(readerUserRepository.save(loginUser)).thenReturn(loginUser);
+        when(jwtUtil.generateToken("alex_login_test", SecurityRoles.USER)).thenReturn("login-test-jwt");
+        for (int i = 0; i < 6; i++) {
+            mockMvc.perform(post("/api/auth/user/login")
+                            .with(req -> { req.setRemoteAddr("198.51.100.246"); return req; })
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of(
+                                    "username", "alex_login_test",
+                                    "password", "StrongReader#2026"
+                            ))))
+                    .andExpect(status().isOk());
+        }
+
+        // Updating an article must preserve sanitized metaTitle and metaDescription
+        when(articleRepository.findById(1L)).thenReturn(Optional.of(publishedArticle));
+        when(articleRepository.save(any(Article.class))).thenAnswer(inv -> inv.getArgument(0));
+        mockMvc.perform(put("/api/articles/1")
+                        .header("Authorization", "Bearer valid-admin-jwt")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "title", "Updated Title",
+                                "slug", "public-ai-post",
+                                "content", "Updated body",
+                                "metaTitle", "<script>alert(1)</script>Meta",
+                                "metaDescription", "<svg onload=alert(2)>Desc"
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.metaTitle", not(containsString("<script>"))))
+                .andExpect(jsonPath("$.metaDescription", not(containsString("onload="))));
     }
 }
