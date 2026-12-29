@@ -46,7 +46,7 @@ function extractSubscribeError(err: unknown): string {
 }
 
 const NEXORA_GLASS_CARD_CLASS =
-  "relative overflow-hidden rounded-2xl border border-white/50 bg-gradient-to-br from-white/10 via-white/[0.03] to-white/[0.07] text-[#0B0F1A] shadow-[0_24px_60px_-14px_rgba(61,90,254,0.28),0_10px_28px_-10px_rgba(124,58,237,0.18),inset_0_1.5px_0_rgba(255,255,255,0.75),inset_1px_0_0_rgba(255,255,255,0.4),inset_0_-1px_0_rgba(124,58,237,0.14)] ring-1 ring-[#3D5AFE]/25 backdrop-blur-md backdrop-saturate-[180%]";
+  "relative overflow-hidden rounded-2xl border border-white/65 bg-gradient-to-br from-white/50 via-white/32 to-white/40 text-[#0B0F1A] shadow-[0_24px_60px_-14px_rgba(61,90,254,0.28),0_10px_28px_-10px_rgba(124,58,237,0.18),inset_0_1.5px_0_rgba(255,255,255,0.85),inset_1px_0_0_rgba(255,255,255,0.5),inset_0_-1px_0_rgba(124,58,237,0.14)] ring-1 ring-[#3D5AFE]/25 backdrop-blur-[28px] backdrop-saturate-[180%]";
 
 function GlassLayers() {
   return (
@@ -249,7 +249,7 @@ export default function FollowModal() {
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
           onClick={() => closeFollowModal(true)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/25 p-4 backdrop-blur-[2px]"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-transparent p-4"
         >
           <motion.div
             role="dialog"
