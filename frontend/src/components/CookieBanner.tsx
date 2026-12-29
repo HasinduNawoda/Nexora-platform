@@ -102,11 +102,16 @@ export default function CookieBanner() {
           transition={{ duration: 0.22, ease: "easeOut" }}
           className="fixed right-4 bottom-24 left-4 z-40 sm:right-5 sm:bottom-5 sm:left-auto sm:w-[min(660px,calc(100vw-112px))]"
         >
-          <div className="relative overflow-hidden rounded-2xl border border-white/55 bg-gradient-to-br from-white/20 via-white/8 to-white/14 p-6 text-[#0B0F1A] shadow-[0_24px_60px_-14px_rgba(11,15,26,0.26),inset_0_1.5px_0_rgba(255,255,255,0.8),inset_1px_0_0_rgba(255,255,255,0.45),inset_0_-1px_0_rgba(15,23,42,0.06)] ring-1 ring-slate-900/10 backdrop-blur-md backdrop-saturate-[180%]">
+          <div className="relative overflow-hidden rounded-2xl border border-white/50 bg-gradient-to-br from-white/14 via-white/5 to-white/10 p-6 text-[#0B0F1A] shadow-[0_24px_60px_-14px_rgba(11,15,26,0.24),inset_0_1.5px_0_rgba(255,255,255,0.75),inset_1px_0_0_rgba(255,255,255,0.4),inset_0_-1px_0_rgba(61,90,254,0.08)] ring-1 ring-[#3D5AFE]/15 backdrop-blur-md backdrop-saturate-[180%]">
+            {/* Very subtle Nexora cyan-indigo-violet glass tint */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#00A8FF]/[0.06] via-[#3D5AFE]/[0.03] to-[#7C3AED]/[0.07]"
+            />
             {/* Subtle diagonal glass light reflection */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/[0.03] to-white/12"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/[0.02] to-white/10"
             />
             <CookieWatermark />
 
@@ -139,7 +144,7 @@ export default function CookieBanner() {
                     transition={{ duration: 0.18, ease: "easeOut" }}
                     className="overflow-hidden"
                   >
-                    <div className="mt-4 space-y-2.5 rounded-xl border border-white/40 bg-white/15 p-3.5 text-xs shadow-[inset_0_1px_0_rgba(255,255,255,0.55)] ring-1 ring-slate-900/8 backdrop-blur-sm">
+                    <div className="mt-4 space-y-2.5 rounded-xl border border-white/35 bg-white/10 p-3.5 text-xs shadow-[inset_0_1px_0_rgba(255,255,255,0.5)] ring-1 ring-[#3D5AFE]/10 backdrop-blur-sm">
                       <div className="flex items-start justify-between gap-3">
                         <div>
                           <p className="font-semibold text-[#0B0F1A]">Strictly Necessary</p>
