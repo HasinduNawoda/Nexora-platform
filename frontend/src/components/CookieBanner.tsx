@@ -17,7 +17,7 @@ function CookieWatermark() {
       aria-hidden="true"
       viewBox="0 0 120 120"
       fill="none"
-      className="pointer-events-none absolute -top-5 -right-5 h-32 w-32 select-none text-slate-900/[0.08]"
+      className="pointer-events-none absolute -top-5 -right-5 h-32 w-32 select-none text-slate-900/[0.11]"
     >
       {/* Outer bitten cookie silhouette */}
       <path
@@ -102,7 +102,12 @@ export default function CookieBanner() {
           transition={{ duration: 0.22, ease: "easeOut" }}
           className="fixed right-4 bottom-24 left-4 z-40 sm:right-5 sm:bottom-5 sm:left-auto sm:w-[440px]"
         >
-          <div className="relative overflow-hidden rounded-2xl border border-white/65 bg-white/75 p-6 text-[#0B0F1A] shadow-[0_20px_50px_-14px_rgba(11,15,26,0.28),inset_0_1px_0_rgba(255,255,255,0.8)] ring-1 ring-slate-900/10 backdrop-blur-xl backdrop-saturate-150">
+          <div className="relative overflow-hidden rounded-2xl border border-white/75 bg-gradient-to-br from-white/55 via-white/32 to-slate-200/28 p-6 text-[#0B0F1A] shadow-[0_24px_60px_-14px_rgba(11,15,26,0.3),inset_0_1.5px_0_rgba(255,255,255,0.9),inset_1px_0_0_rgba(255,255,255,0.6),inset_0_-1px_0_rgba(15,23,42,0.08)] ring-1 ring-slate-900/12 backdrop-blur-2xl backdrop-saturate-[180%]">
+            {/* Subtle diagonal glass light reflection */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/20 to-white/45"
+            />
             <CookieWatermark />
 
             <div className="relative z-10">
@@ -113,13 +118,13 @@ export default function CookieBanner() {
                 We value your privacy
               </h2>
 
-              <p className="mt-2 text-[13.5px] leading-relaxed text-slate-700">
+              <p className="mt-2 text-[13.5px] leading-relaxed text-slate-900/85">
                 We use essential cookies to keep your sign-in and security active, and optional
                 preference cookies to enhance your reading experience. By clicking &quot;Accept
                 All&quot;, you agree to our cookie use.{" "}
                 <Link
                   to="/privacy"
-                  className="font-medium text-[#0B0F1A] underline decoration-slate-400 underline-offset-2 transition-colors hover:text-[#3D5AFE] hover:decoration-[#3D5AFE]"
+                  className="font-medium text-[#0B0F1A] underline decoration-slate-900/45 underline-offset-2 transition-colors hover:text-[#3D5AFE] hover:decoration-[#3D5AFE]"
                 >
                   Privacy Policy
                 </Link>
@@ -134,26 +139,26 @@ export default function CookieBanner() {
                     transition={{ duration: 0.18, ease: "easeOut" }}
                     className="overflow-hidden"
                   >
-                    <div className="mt-4 space-y-2.5 rounded-xl border border-slate-900/10 bg-white/55 p-3.5 text-xs">
+                    <div className="mt-4 space-y-2.5 rounded-xl border border-white/65 bg-white/40 p-3.5 text-xs shadow-[inset_0_1px_0_rgba(255,255,255,0.75)] ring-1 ring-slate-900/8 backdrop-blur-md">
                       <div className="flex items-start justify-between gap-3">
                         <div>
                           <p className="font-semibold text-[#0B0F1A]">Strictly Necessary</p>
-                          <p className="mt-0.5 text-slate-600">
+                          <p className="mt-0.5 text-slate-800/85">
                             Required for sign-in sessions, CSRF protection, and security checks.
                           </p>
                         </div>
-                        <span className="shrink-0 rounded-full bg-slate-900/10 px-2 py-0.5 font-mono text-[10px] font-medium text-slate-700">
+                        <span className="shrink-0 rounded-full bg-slate-900/12 px-2 py-0.5 font-mono text-[10px] font-medium text-[#0B0F1A]">
                           Always on
                         </span>
                       </div>
 
-                      <div className="border-t border-slate-900/10 pt-2.5">
+                      <div className="border-t border-slate-900/12 pt-2.5">
                         <label className="flex cursor-pointer items-start justify-between gap-3">
                           <div>
                             <span className="font-semibold text-[#0B0F1A]">
                               Preferences &amp; Experience
                             </span>
-                            <p className="mt-0.5 text-slate-600">
+                            <p className="mt-0.5 text-slate-800/85">
                               Remembers your reading font size, assistant state, and UI settings.
                             </p>
                           </div>
@@ -176,7 +181,7 @@ export default function CookieBanner() {
                     <button
                       type="button"
                       onClick={() => setCustomizing(false)}
-                      className="cursor-pointer rounded-xl px-3 py-2 text-[13px] font-medium text-slate-700 transition-colors hover:bg-slate-900/5 hover:text-[#0B0F1A]"
+                      className="cursor-pointer rounded-xl px-3 py-2 text-[13px] font-medium text-[#0B0F1A]/80 transition-colors hover:bg-white/45 hover:text-[#0B0F1A]"
                     >
                       Back
                     </button>
@@ -184,14 +189,14 @@ export default function CookieBanner() {
                       <button
                         type="button"
                         onClick={handleRejectAll}
-                        className="cursor-pointer rounded-xl px-3.5 py-2 text-[13px] font-medium text-slate-700 transition-colors hover:bg-slate-900/5 hover:text-[#0B0F1A]"
+                        className="cursor-pointer rounded-xl px-3.5 py-2 text-[13px] font-medium text-[#0B0F1A]/80 transition-colors hover:bg-white/45 hover:text-[#0B0F1A]"
                       >
                         Reject All
                       </button>
                       <button
                         type="button"
                         onClick={handleSaveCustom}
-                        className="cursor-pointer rounded-xl bg-[#0B0F1A] px-4 py-2 text-[13px] font-semibold text-white shadow-sm transition-all hover:bg-slate-800 active:scale-[0.98]"
+                        className="cursor-pointer rounded-xl bg-[#0B0F1A]/90 px-4 py-2 text-[13px] font-semibold text-white shadow-sm backdrop-blur-md transition-all hover:bg-[#0B0F1A] active:scale-[0.98]"
                       >
                         Save Preferences
                       </button>
@@ -202,7 +207,7 @@ export default function CookieBanner() {
                     <button
                       type="button"
                       onClick={() => setCustomizing(true)}
-                      className="cursor-pointer rounded-xl px-3 py-2 text-[13px] font-medium text-slate-800 transition-colors hover:bg-slate-900/5 hover:text-[#0B0F1A]"
+                      className="cursor-pointer rounded-xl px-3 py-2 text-[13px] font-medium text-[#0B0F1A]/85 transition-colors hover:bg-white/45 hover:text-[#0B0F1A]"
                     >
                       Customize
                     </button>
@@ -210,14 +215,14 @@ export default function CookieBanner() {
                       <button
                         type="button"
                         onClick={handleRejectAll}
-                        className="cursor-pointer rounded-xl px-3.5 py-2 text-[13px] font-medium text-slate-800 transition-colors hover:bg-slate-900/5 hover:text-[#0B0F1A]"
+                        className="cursor-pointer rounded-xl px-3.5 py-2 text-[13px] font-medium text-[#0B0F1A]/85 transition-colors hover:bg-white/45 hover:text-[#0B0F1A]"
                       >
                         Reject All
                       </button>
                       <button
                         type="button"
                         onClick={handleAcceptAll}
-                        className="cursor-pointer rounded-xl bg-[#0B0F1A] px-4.5 py-2 text-[13px] font-semibold text-white shadow-sm transition-all hover:bg-slate-800 active:scale-[0.98]"
+                        className="cursor-pointer rounded-xl bg-[#0B0F1A]/90 px-4.5 py-2 text-[13px] font-semibold text-white shadow-sm backdrop-blur-md transition-all hover:bg-[#0B0F1A] active:scale-[0.98]"
                       >
                         Accept All
                       </button>
