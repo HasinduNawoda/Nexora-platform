@@ -3,6 +3,7 @@ import type {
   NewsletterCampaign,
   NewsletterDashboard,
   NewsletterSettings,
+  NewsletterSubscribersPage,
   NewsletterUserStatus,
 } from "../types";
 
@@ -56,4 +57,23 @@ export async function sendAdminNewsletterDigest(payload: {
   subject: string;
 }): Promise<NewsletterCampaign> {
   return api.post<NewsletterCampaign>("/admin/newsletter/send", payload);
+}
+
+export async function fetchAdminNewsletterSubscribers(params: {
+  page?: number;
+  size?: number;
+  q?: string;
+}): Promise<NewsletterSubscribersPage> {
+  const qs = new URLSearchParams({
+    page: String(params.page ?? 0),
+    size: String(params.size ?? 20),
+  });
+  if (params.q && params.q.trim()) {
+    qs.set("q", params.q.trim());
+  }
+  return api.get<NewsletterSubscribersPage>(`/admin/newsletter/subscribers?${qs.toString()}`);
+}
+
+export async function deleteAdminNewsletterSubscriber(id: number): Promise<void> {
+  return api.delete(`/admin/newsletter/subscribers/${id}`);
 }

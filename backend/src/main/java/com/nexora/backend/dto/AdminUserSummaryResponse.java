@@ -5,6 +5,7 @@ public record AdminUserSummaryResponse(
         String username,
         String email,
         String avatarUrl,
+        boolean followed,
         String createdAt,
         String lastLoginAt
 ) {

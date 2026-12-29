@@ -2,7 +2,12 @@ package com.nexora.backend.service;
 
 import com.nexora.backend.dto.NewsletterDashboardResponse;
 import com.nexora.backend.dto.NewsletterSettingsRequest;
+import com.nexora.backend.dto.NewsletterSubscribersPageResponse;
 import com.nexora.backend.dto.NewsletterUserStatusResponse;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import com.nexora.backend.entity.Article;
 import com.nexora.backend.entity.ArticleStatus;
 import com.nexora.backend.entity.NewsletterCampaign;
@@ -719,5 +724,46 @@ public class NewsletterService {
 
     private String buildDefaultSubject(LocalDate date) {
         return "Nexora Update — " + date.format(SUBJECT_DATE_FORMAT);
+    }
+
+    @Transactional(readOnly = true)
+    public NewsletterSubscribersPageResponse listSubscribers(int page, int size, String q) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.min(100, Math.max(1, size));
+        Pageable pageable = PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "createdAt"));
+
+        String trimmed = q == null ? "" : q.trim().toLowerCase(Locale.ROOT);
+        Page<NewsletterSubscriber> result = trimmed.isEmpty()
+                ? subscriberRepository.findAll(pageable)
+                : subscriberRepository.findByEmailNormalizedContainingIgnoreCase(trimmed, pageable);
+
+        List<NewsletterSubscribersPageResponse.SubscriberItem> items = result.getContent().stream()
+                .map(s -> new NewsletterSubscribersPageResponse.SubscriberItem(
+                        s.getId(),
+                        s.getEmail(),
+                        s.isSubscribed(),
+                        s.getSource(),
+                        s.getReaderUser() != null ? s.getReaderUser().getUsername() : null,
+                        s.getSubscribedAt() != null ? s.getSubscribedAt().toString() : null,
+                        s.getUnsubscribedAt() != null ? s.getUnsubscribedAt().toString() : null,
+                        s.getCreatedAt() != null ? s.getCreatedAt().toString() : null
+                ))
+                .toList();
+
+        return new NewsletterSubscribersPageResponse(
+                items,
+                result.getNumber(),
+                result.getTotalPages(),
+                result.getTotalElements(),
+                subscriberRepository.countBySubscribedTrue()
+        );
+    }
+
+    @Transactional
+    public void removeSubscriber(Long subscriberId) {
+        if (subscriberId == null || !subscriberRepository.existsById(subscriberId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Subscriber not found");
+        }
+        subscriberRepository.deleteById(subscriberId);
     }
 }

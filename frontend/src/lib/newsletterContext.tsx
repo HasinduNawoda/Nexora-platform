@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import { useAuthSession } from "./auth";
-import { getCookieConsent } from "./cookieConsent";
+import { getCookieConsent, subscribeCookieConsentChange } from "./cookieConsent";
 import { NewsletterContext } from "./useNewsletter";
 
 const SUBSCRIBED_KEY = "nexora_newsletter_followed_v1";
-const DISMISSED_KEY = "nexora_follow_prompted_v1";
+const LEGACY_DISMISSED_KEY = "nexora_follow_prompted_v1";
+const ENTRY_PROMPT_DELAY_MS = 1500;
+const POST_COOKIE_DELAY_MS = 350;
 
 function readFlag(key: string): boolean {
   try {
@@ -29,12 +31,18 @@ function writeFlag(key: string, val: boolean) {
 
 export function NewsletterProvider({ children }: { children: ReactNode }) {
   const location = useLocation();
-  const { session } = useAuthSession();
+  const { session, loading: authLoading } = useAuthSession();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [dismissedThisVisit, setDismissedThisVisit] = useState(false);
   const [localFollowed, setLocalFollowed] = useState<boolean>(() => readFlag(SUBSCRIBED_KEY));
 
   const isFollowed = Boolean(session?.newsletterSubscribed || localFollowed);
+
+  useEffect(() => {
+    // Clear legacy permanent-dismiss flag so non-followers see the prompt on entry.
+    writeFlag(LEGACY_DISMISSED_KEY, false);
+  }, []);
 
   useEffect(() => {
     if (session?.newsletterSubscribed) {
@@ -50,14 +58,14 @@ export function NewsletterProvider({ children }: { children: ReactNode }) {
   const closeFollowModal = useCallback((dismissPrompt = true) => {
     setIsModalOpen(false);
     if (dismissPrompt) {
-      writeFlag(DISMISSED_KEY, true);
+      setDismissedThisVisit(true);
     }
   }, []);
 
   const markFollowed = useCallback(() => {
     setLocalFollowed(true);
+    setDismissedThisVisit(true);
     writeFlag(SUBSCRIBED_KEY, true);
-    writeFlag(DISMISSED_KEY, true);
   }, []);
 
   const markUnfollowed = useCallback(() => {
@@ -65,8 +73,8 @@ export function NewsletterProvider({ children }: { children: ReactNode }) {
     writeFlag(SUBSCRIBED_KEY, false);
   }, []);
 
-  // Gentle news-site auto-prompt: waits until cookie banner has been dismissed,
-  // never shows on /admin or auth routes, and triggers once per visitor on timer or 45% article scroll.
+  // Show the Follow prompt on each site entry until the visitor follows.
+  // Waits for auth session resolution and any open CookieBanner choice so popups don't collide.
   useEffect(() => {
     const path = location.pathname;
     const isExcluded =
@@ -74,36 +82,44 @@ export function NewsletterProvider({ children }: { children: ReactNode }) {
       path === "/login" ||
       path === "/register" ||
       path === "/unsubscribe";
-    if (isExcluded || isFollowed || isModalOpen || readFlag(DISMISSED_KEY)) {
+    if (isExcluded || authLoading || isFollowed || isModalOpen || dismissedThisVisit) {
       return;
     }
 
-    let triggered = false;
-    const maybeOpen = () => {
-      if (triggered || readFlag(DISMISSED_KEY) || getCookieConsent() === null) {
+    let opened = false;
+    let timerId: number | undefined;
+
+    const scheduleOpen = (delayMs: number) => {
+      if (opened || getCookieConsent() === null) {
         return;
       }
-      triggered = true;
-      setIsModalOpen(true);
+      if (timerId !== undefined) {
+        window.clearTimeout(timerId);
+      }
+      timerId = window.setTimeout(() => {
+        if (opened || getCookieConsent() === null) {
+          return;
+        }
+        opened = true;
+        setIsModalOpen(true);
+      }, delayMs);
     };
 
-    const timer = window.setTimeout(maybeOpen, 15000);
+    if (getCookieConsent() !== null) {
+      scheduleOpen(ENTRY_PROMPT_DELAY_MS);
+    }
 
-    const onScroll = () => {
-      if (!path.startsWith("/articles/")) return;
-      const doc = document.documentElement;
-      const scrollable = doc.scrollHeight - window.innerHeight;
-      if (scrollable > 200 && window.scrollY / scrollable >= 0.45) {
-        maybeOpen();
+    const unsubscribeConsent = subscribeCookieConsentChange(() => {
+      scheduleOpen(POST_COOKIE_DELAY_MS);
+    });
+
+    return () => {
+      unsubscribeConsent();
+      if (timerId !== undefined) {
+        window.clearTimeout(timerId);
       }
     };
-
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("scroll", onScroll);
-    };
-  }, [location.pathname, isFollowed, isModalOpen]);
+  }, [location.pathname, authLoading, isFollowed, isModalOpen, dismissedThisVisit]);
 
   return (
     <NewsletterContext.Provider

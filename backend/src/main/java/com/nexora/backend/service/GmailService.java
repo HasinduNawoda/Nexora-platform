@@ -77,6 +77,7 @@ public class GmailService {
 
     public GmailStatusResponse getStatus() {
         return connectionRepository.findById(SINGLE_ROW_ID)
+                .filter(conn -> conn.getEncryptedRefreshToken() != null || conn.getEncryptedAccessToken() != null)
                 .map(conn -> new GmailStatusResponse(
                         true,
                         conn.getEmail(),

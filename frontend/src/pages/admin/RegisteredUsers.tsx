@@ -7,6 +7,7 @@ interface AdminUserSummary {
   username: string;
   email: string | null;
   avatarUrl: string | null;
+  followed: boolean;
   createdAt: string | null;
   lastLoginAt: string | null;
 }
@@ -140,6 +141,7 @@ export default function RegisteredUsers() {
               <tr className="border-b border-zinc-100 bg-zinc-50">
                 <th className="px-5 py-3 text-left font-mono text-[11px] uppercase tracking-widest text-zinc-400">User</th>
                 <th className="hidden px-4 py-3 text-left font-mono text-[11px] uppercase tracking-widest text-zinc-400 sm:table-cell">Email</th>
+                <th className="px-4 py-3 text-left font-mono text-[11px] uppercase tracking-widest text-zinc-400">Followed</th>
                 <th className="hidden px-4 py-3 text-left font-mono text-[11px] uppercase tracking-widest text-zinc-400 md:table-cell">Joined</th>
                 <th className="px-5 py-3 text-right font-mono text-[11px] uppercase tracking-widest text-zinc-400">Last Login</th>
               </tr>
@@ -147,13 +149,13 @@ export default function RegisteredUsers() {
             <tbody className="divide-y divide-zinc-100">
               {loading && data.items.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="py-16 text-center font-mono text-sm text-zinc-400">
+                  <td colSpan={5} className="py-16 text-center font-mono text-sm text-zinc-400">
                     Loading registered users…
                   </td>
                 </tr>
               ) : data.items.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="py-16 text-center font-mono text-sm text-zinc-400">
+                  <td colSpan={5} className="py-16 text-center font-mono text-sm text-zinc-400">
                     No registered users found.
                   </td>
                 </tr>
@@ -183,6 +185,17 @@ export default function RegisteredUsers() {
                       <span className={`font-mono text-xs ${user.email ? "text-zinc-600" : "text-zinc-400"}`}>
                         {user.email || "—"}
                       </span>
+                    </td>
+                    <td className="px-4 py-4">
+                      {user.followed ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                          ✓ Followed
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center rounded-full bg-zinc-100 px-2.5 py-0.5 font-mono text-[11px] text-zinc-500">
+                          No
+                        </span>
+                      )}
                     </td>
                     <td className="hidden px-4 py-4 md:table-cell">
                       <span className="font-mono text-xs text-zinc-500">

@@ -375,3 +375,22 @@ export interface NewsletterDashboard {
   campaigns: NewsletterCampaign[];
   defaultSubject: string;
 }
+
+export interface NewsletterSubscriberItem {
+  id: number;
+  email: string;
+  subscribed: boolean;
+  source: string;
+  readerUsername?: string | null;
+  subscribedAt?: string | null;
+  unsubscribedAt?: string | null;
+  createdAt?: string | null;
+}
+
+export interface NewsletterSubscribersPage {
+  items: NewsletterSubscriberItem[];
+  page: number;
+  totalPages: number;
+  totalElements: number;
+  activeCount: number;
+}

@@ -331,6 +331,17 @@ class NewsletterSecurityIntegrationTest {
                 .andExpect(jsonPath("$.queuedArticles[0].id").value(20))
                 .andExpect(jsonPath("$.gmailConnected").value(true));
 
+        // Admin subscribers list endpoint is protected & returns paginated followers
+        mockMvc.perform(get("/api/admin/newsletter/subscribers")
+                        .header("Authorization", "Bearer user-jwt"))
+                .andExpect(status().isForbidden());
+        when(subscriberRepository.findAll(any(org.springframework.data.domain.Pageable.class)))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of()));
+        mockMvc.perform(get("/api/admin/newsletter/subscribers")
+                        .header("Authorization", "Bearer admin-jwt"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isArray());
+
         // Preview escapes script tags, strips javascript: thumbnails, and omits DRAFT IDs (21)
         mockMvc.perform(post("/api/admin/newsletter/preview")
                         .header("Authorization", "Bearer admin-jwt")

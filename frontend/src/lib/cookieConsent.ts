@@ -59,3 +59,8 @@ export function subscribeCookieBannerOpen(callback: () => void): () => void {
   window.addEventListener(OPEN_EVENT, callback);
   return () => window.removeEventListener(OPEN_EVENT, callback);
 }
+
+export function subscribeCookieConsentChange(callback: () => void): () => void {
+  window.addEventListener(CHANGE_EVENT, callback);
+  return () => window.removeEventListener(CHANGE_EVENT, callback);
+}

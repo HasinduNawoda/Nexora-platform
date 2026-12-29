@@ -1,8 +1,10 @@
 package com.nexora.backend.controller;
 
 import com.nexora.backend.config.SecurityConfig;
+import com.nexora.backend.entity.NewsletterSubscriber;
 import com.nexora.backend.entity.ReaderUser;
 import com.nexora.backend.exception.GlobalExceptionHandler;
+import com.nexora.backend.repository.NewsletterSubscriberRepository;
 import com.nexora.backend.repository.ReaderUserRepository;
 import com.nexora.backend.security.JwtFilter;
 import com.nexora.backend.security.JwtUtil;
@@ -48,6 +50,9 @@ class AdminUserControllerTest {
 
     @MockitoBean
     private ReaderUserRepository readerUserRepository;
+
+    @MockitoBean
+    private NewsletterSubscriberRepository subscriberRepository;
 
     private ReaderUser alice;
     private ReaderUser bob;
@@ -99,6 +104,15 @@ class AdminUserControllerTest {
     void listUsersReturnsPaginatedSafeUserSummariesForAdmin() throws Exception {
         when(readerUserRepository.findAll(any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(bob, alice)));
+        NewsletterSubscriber aliceSub = new NewsletterSubscriber();
+        aliceSub.setReaderUser(alice);
+        aliceSub.setEmail("alice@nexora.dev");
+        aliceSub.setEmailNormalized("alice@nexora.dev");
+        aliceSub.setSubscribed(true);
+        when(subscriberRepository.findByReaderUserIdInAndSubscribedTrue(any()))
+                .thenReturn(List.of(aliceSub));
+        when(subscriberRepository.findByEmailNormalizedInAndSubscribedTrue(any()))
+                .thenReturn(List.of(aliceSub));
 
         mockMvc.perform(get("/api/admin/users")
                         .header("Authorization", "Bearer admin-jwt"))
@@ -107,9 +121,11 @@ class AdminUserControllerTest {
                 .andExpect(jsonPath("$.totalElements").value(2))
                 .andExpect(jsonPath("$.items[0].username").value("bob"))
                 .andExpect(jsonPath("$.items[0].avatarUrl").doesNotExist())
+                .andExpect(jsonPath("$.items[0].followed").value(false))
                 .andExpect(jsonPath("$.items[1].username").value("alice"))
                 .andExpect(jsonPath("$.items[1].avatarUrl").value("https://res.cloudinary.com/demo/image/upload/alice.png"))
                 .andExpect(jsonPath("$.items[1].email").value("alice@nexora.dev"))
+                .andExpect(jsonPath("$.items[1].followed").value(true))
                 .andExpect(jsonPath("$.items[1].createdAt").value("2026-04-01T10:00:00Z"))
                 .andExpect(jsonPath("$.items[1].lastLoginAt").value("2026-04-10T12:30:00Z"))
                 .andExpect(jsonPath("$.items[1].passwordHash").doesNotExist())
