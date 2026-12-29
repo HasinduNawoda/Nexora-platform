@@ -17,7 +17,7 @@ function CookieWatermark() {
       aria-hidden="true"
       viewBox="0 0 120 120"
       fill="none"
-      className="pointer-events-none absolute -top-5 -right-5 h-32 w-32 select-none text-slate-900/[0.11]"
+      className="pointer-events-none absolute -top-5 -right-5 h-32 w-32 select-none text-[#3D5AFE]/[0.15]"
     >
       {/* Outer bitten cookie silhouette */}
       <path
@@ -102,11 +102,11 @@ export default function CookieBanner() {
           transition={{ duration: 0.22, ease: "easeOut" }}
           className="fixed right-4 bottom-24 left-4 z-40 sm:right-5 sm:bottom-5 sm:left-auto sm:w-[min(660px,calc(100vw-112px))]"
         >
-          <div className="relative overflow-hidden rounded-2xl border border-white/50 bg-gradient-to-br from-white/14 via-white/5 to-white/10 p-6 text-[#0B0F1A] shadow-[0_24px_60px_-14px_rgba(11,15,26,0.24),inset_0_1.5px_0_rgba(255,255,255,0.75),inset_1px_0_0_rgba(255,255,255,0.4),inset_0_-1px_0_rgba(61,90,254,0.08)] ring-1 ring-[#3D5AFE]/15 backdrop-blur-md backdrop-saturate-[180%]">
-            {/* Very subtle Nexora cyan-indigo-violet glass tint */}
+          <div className="relative overflow-hidden rounded-2xl border border-white/50 bg-gradient-to-br from-white/10 via-white/[0.03] to-white/[0.07] p-6 text-[#0B0F1A] shadow-[0_24px_60px_-14px_rgba(61,90,254,0.28),0_10px_28px_-10px_rgba(124,58,237,0.18),inset_0_1.5px_0_rgba(255,255,255,0.75),inset_1px_0_0_rgba(255,255,255,0.4),inset_0_-1px_0_rgba(124,58,237,0.14)] ring-1 ring-[#3D5AFE]/25 backdrop-blur-md backdrop-saturate-[180%]">
+            {/* Translucent Nexora cyan -> indigo -> violet glass gradient */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#00A8FF]/[0.06] via-[#3D5AFE]/[0.03] to-[#7C3AED]/[0.07]"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#00A8FF]/[0.16] via-[#3D5AFE]/[0.11] to-[#7C3AED]/[0.18]"
             />
             {/* Subtle diagonal glass light reflection */}
             <div
