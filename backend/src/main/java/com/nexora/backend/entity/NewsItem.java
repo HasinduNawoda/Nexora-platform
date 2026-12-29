@@ -14,8 +14,10 @@ public class NewsItem {
     @Column(unique = true)
     private String gmailMessageId;
 
+    @Column(columnDefinition = "TEXT")
     private String title;
 
+    @Column(columnDefinition = "TEXT")
     private String source;
 
     private Instant receivedAt;
@@ -25,6 +27,7 @@ public class NewsItem {
     @Column(columnDefinition = "TEXT")
     private String preview;
 
+    @Column(columnDefinition = "TEXT")
     private String sourceUrl;
 
     private boolean read = false;

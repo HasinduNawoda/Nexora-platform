@@ -409,20 +409,35 @@ public class GmailService {
         }
 
         for (Message msgRef : messages) {
+            if (msgRef == null || msgRef.getId() == null) {
+                skipped++;
+                continue;
+            }
             if (newsItemRepository.existsByGmailMessageId(msgRef.getId())) {
                 skipped++;
                 continue;
             }
 
-            Message fullMessage = gmail.users().messages().get("me", msgRef.getId())
-                    .setFormat("full")
-                    .execute();
+            try {
+                Message fullMessage = gmail.users().messages().get("me", msgRef.getId())
+                        .setFormat("full")
+                        .execute();
 
-            NewsItem item = parseMessage(fullMessage);
-            if (item != null) {
-                newsItemRepository.save(item);
-                imported++;
-            } else {
+                NewsItem item = parseMessage(fullMessage);
+                if (item != null) {
+                    newsItemRepository.save(item);
+                    imported++;
+                } else {
+                    skipped++;
+                }
+            } catch (com.google.api.client.http.HttpResponseException e) {
+                if (e.getStatusCode() == 401 || e.getStatusCode() == 403) {
+                    throw e;
+                }
+                log.warn("Skipping Gmail message {} during initial sync: HTTP {}", msgRef.getId(), e.getStatusCode());
+                skipped++;
+            } catch (Exception e) {
+                log.warn("Skipping Gmail message {} during initial sync: {}", msgRef.getId(), e.getMessage());
                 skipped++;
             }
         }
@@ -451,21 +466,36 @@ public class GmailService {
                 if (added == null) continue;
 
                 for (HistoryMessageAdded msg : added) {
+                    if (msg == null || msg.getMessage() == null || msg.getMessage().getId() == null) {
+                        skipped++;
+                        continue;
+                    }
                     String msgId = msg.getMessage().getId();
                     if (newsItemRepository.existsByGmailMessageId(msgId)) {
                         skipped++;
                         continue;
                     }
 
-                    Message fullMessage = gmail.users().messages().get("me", msgId)
-                            .setFormat("full")
-                            .execute();
+                    try {
+                        Message fullMessage = gmail.users().messages().get("me", msgId)
+                                .setFormat("full")
+                                .execute();
 
-                    NewsItem item = parseMessage(fullMessage);
-                    if (item != null) {
-                        newsItemRepository.save(item);
-                        imported++;
-                    } else {
+                        NewsItem item = parseMessage(fullMessage);
+                        if (item != null) {
+                            newsItemRepository.save(item);
+                            imported++;
+                        } else {
+                            skipped++;
+                        }
+                    } catch (com.google.api.client.http.HttpResponseException e) {
+                        if (e.getStatusCode() == 401 || e.getStatusCode() == 403) {
+                            throw e;
+                        }
+                        log.warn("Skipping Gmail message {} during history sync: HTTP {}", msgId, e.getStatusCode());
+                        skipped++;
+                    } catch (Exception e) {
+                        log.warn("Skipping Gmail message {} during history sync: {}", msgId, e.getMessage());
                         skipped++;
                     }
                 }
@@ -480,7 +510,7 @@ public class GmailService {
         return new SyncResult(imported, skipped);
     }
 
-    private NewsItem parseMessage(Message message) {
+    NewsItem parseMessage(Message message) {
         if (message == null || message.getPayload() == null) {
             return null;
         }
@@ -493,18 +523,17 @@ public class GmailService {
 
         String subject = null;
         String from = null;
-        String dateStr = null;
 
         for (MessagePartHeader header : headers) {
-            switch (header.getName().toLowerCase()) {
+            if (header.getName() == null) continue;
+            switch (header.getName().toLowerCase(Locale.ROOT)) {
                 case "subject" -> subject = header.getValue();
                 case "from" -> from = header.getValue();
-                case "date" -> dateStr = header.getValue();
             }
         }
 
         if (subject == null && from == null) {
-            return null; 
+            return null;
         }
 
         String bodyHtml = extractBody(payload, "text/html");
@@ -517,31 +546,50 @@ public class GmailService {
             previewText = Jsoup.parse(bodyHtml).text();
         }
 
-        if (previewText.length() > PREVIEW_MAX_LENGTH) {
-            previewText = previewText.substring(0, PREVIEW_MAX_LENGTH) + "...";
-        }
+        previewText = sanitizePgText(previewText, PREVIEW_MAX_LENGTH, true);
 
-        String sourceUrl = extractSourceUrl(bodyHtml);
+        String sourceUrl = sanitizePgText(extractSourceUrl(bodyHtml), 2048, false);
         Instant receivedAt = parseDate(message.getInternalDate());
         String source = parseSenderName(from);
+        String safeTitle = sanitizePgText(subject != null ? subject : "(No Subject)", 500, true);
+        String safeSource = sanitizePgText(source != null ? source : "Unknown", 255, true);
+        String safeCategory = sanitizePgText(guessCategory(from, subject), 100, false);
 
         NewsItem item = new NewsItem();
         item.setGmailMessageId(message.getId());
-        item.setTitle(subject != null ? subject : "(No Subject)");
-        item.setSource(source != null ? source : "Unknown");
+        item.setTitle(safeTitle != null && !safeTitle.isEmpty() ? safeTitle : "(No Subject)");
+        item.setSource(safeSource != null && !safeSource.isEmpty() ? safeSource : "Unknown");
         item.setReceivedAt(receivedAt);
-        item.setCategory(guessCategory(from, subject));
-        item.setPreview(previewText);
+        item.setCategory(safeCategory);
+        item.setPreview(previewText != null ? previewText : "");
         item.setSourceUrl(sourceUrl);
         item.setRead(false);
 
         return item;
     }
 
+    private String sanitizePgText(String value, int maxLength, boolean addEllipsis) {
+        if (value == null) {
+            return null;
+        }
+        String clean = value.replace("\u0000", "").trim();
+        if (clean.length() > maxLength) {
+            return addEllipsis ? clean.substring(0, maxLength) + "..." : clean.substring(0, maxLength);
+        }
+        return clean;
+    }
+
     private String extractBody(MessagePart part, String mimeType) {
-        if (part.getMimeType() != null && part.getMimeType().equals(mimeType)) {
+        if (part.getMimeType() != null && part.getMimeType().equalsIgnoreCase(mimeType)) {
             if (part.getBody() != null && part.getBody().getData() != null) {
-                return new String(Base64.getUrlDecoder().decode(part.getBody().getData()));
+                try {
+                    byte[] decoded = part.getBody().decodeData();
+                    if (decoded != null) {
+                        return new String(decoded, StandardCharsets.UTF_8);
+                    }
+                } catch (IllegalArgumentException e) {
+                    log.debug("Ignoring invalid base64 body in MIME part {}: {}", mimeType, e.getMessage());
+                }
             }
         }
 

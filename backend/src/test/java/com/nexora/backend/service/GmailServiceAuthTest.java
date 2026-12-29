@@ -1,8 +1,13 @@
 package com.nexora.backend.service;
 
+import com.google.api.services.gmail.model.Message;
+import com.google.api.services.gmail.model.MessagePart;
+import com.google.api.services.gmail.model.MessagePartBody;
+import com.google.api.services.gmail.model.MessagePartHeader;
 import com.nexora.backend.dto.GmailAuthUrlResponse;
 import com.nexora.backend.dto.GmailStatusResponse;
 import com.nexora.backend.entity.GmailConnection;
+import com.nexora.backend.entity.NewsItem;
 import com.nexora.backend.repository.GmailConnectionRepository;
 import com.nexora.backend.repository.NewsItemRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -11,6 +16,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -95,5 +102,55 @@ class GmailServiceAuthTest {
         List<Map<String, String>> result = gmailService.getNewsEmails(List.of("@openai.com"));
         assertEquals(1, result.size());
         assertEquals("Gmail is not connected — please connect first", result.get(0).get("error"));
+    }
+
+    @Test
+    void parseMessageHandlesLongSourceUrlAndNulBytesWithoutCrashing() {
+        String longTrackingUrl = "https://accounts.google.com/AccountChooser?continue=" + "a".repeat(450);
+        String html = "<p>Security\u0000 alert</p><a href=\"" + longTrackingUrl + "\">Review</a>";
+        String encodedHtml = Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(html.getBytes(StandardCharsets.UTF_8));
+
+        MessagePart htmlPart = new MessagePart()
+                .setMimeType("text/html")
+                .setBody(new MessagePartBody().setData(encodedHtml));
+
+        MessagePart root = new MessagePart()
+                .setMimeType("multipart/alternative")
+                .setHeaders(List.of(
+                        new MessagePartHeader().setName("Subject").setValue("Security\u0000 alert"),
+                        new MessagePartHeader().setName("From").setValue("Google <no-reply@accounts.google.com>")
+                ))
+                .setParts(List.of(htmlPart));
+
+        Message msg = new Message().setId("msg-1").setInternalDate(1700000000000L).setPayload(root);
+
+        NewsItem item = gmailService.parseMessage(msg);
+        assertNotNull(item);
+        assertEquals("Security alert", item.getTitle());
+        assertEquals("Google", item.getSource());
+        assertEquals(longTrackingUrl, item.getSourceUrl());
+        assertFalse(item.getPreview().contains("\u0000"));
+    }
+
+    @Test
+    void parseMessageIgnoresMalformedBase64BodyPart() {
+        MessagePart badPart = new MessagePart()
+                .setMimeType("text/plain")
+                .setBody(new MessagePartBody().setData("not!valid*base64$$$"));
+        MessagePart root = new MessagePart()
+                .setMimeType("multipart/alternative")
+                .setHeaders(List.of(
+                        new MessagePartHeader().setName("Subject").setValue("Hello"),
+                        new MessagePartHeader().setName("From").setValue("sender@example.com")
+                ))
+                .setParts(List.of(badPart));
+
+        Message msg = new Message().setId("msg-2").setPayload(root);
+
+        NewsItem item = gmailService.parseMessage(msg);
+        assertNotNull(item);
+        assertEquals("Hello", item.getTitle());
+        assertEquals("", item.getPreview());
     }
 }
