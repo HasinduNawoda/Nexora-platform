@@ -28,7 +28,9 @@ import org.jsoup.nodes.Element;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.net.URI;
 import java.net.URLEncoder;
@@ -46,7 +48,6 @@ public class GmailService {
             Pattern.compile("^(?:[A-Za-z0-9._%+-]{1,64})?@[A-Za-z0-9.-]{1,120}\\.[A-Za-z]{2,24}$");
     private static final int MAX_SENDERS_FILTER = 25;
     private static final long MAX_FETCH_MESSAGES = 25L;
-    private static final long SINGLE_ROW_ID = 1L;
     private static final int INITIAL_SYNC_MAX_RESULTS = 50;
     private static final int PREVIEW_MAX_LENGTH = 200;
     private static final long OAUTH_STATE_TTL_SECONDS = 600L;
@@ -75,8 +76,12 @@ public class GmailService {
 
     // ─── Status ──────────────────────────────────────────────────────────
 
+    private Optional<GmailConnection> findSingletonConnection() {
+        return connectionRepository.findTopByOrderByIdAsc();
+    }
+
     public GmailStatusResponse getStatus() {
-        return connectionRepository.findById(SINGLE_ROW_ID)
+        return findSingletonConnection()
                 .filter(conn -> conn.getEncryptedRefreshToken() != null || conn.getEncryptedAccessToken() != null)
                 .map(conn -> new GmailStatusResponse(
                         true,
@@ -92,15 +97,21 @@ public class GmailService {
         if (adminUsername == null || adminUsername.isBlank()) {
             throw new IllegalStateException("Authenticated admin username is required");
         }
+        if (clientId == null || clientId.isBlank()
+                || clientSecret == null || clientSecret.isBlank()
+                || redirectUri == null || redirectUri.isBlank()) {
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Gmail OAuth is not configured on the server (missing GMAIL_CLIENT_ID or GMAIL_CLIENT_SECRET)."
+            );
+        }
         String state = adminUsername + ":" + UUID.randomUUID();
 
-        GmailConnection conn = connectionRepository.findById(SINGLE_ROW_ID)
-                .orElse(new GmailConnection());
+        GmailConnection conn = findSingletonConnection()
+                .orElseGet(GmailConnection::new);
         conn.setOauthState(state);
         conn.setOauthStateCreatedAt(Instant.now());
-        if (conn.getId() == null) {
-            conn.setId(SINGLE_ROW_ID);
-        }
+        // Never assign a manual @Id to an IDENTITY-generated entity; let JPA persist() generate it when new.
         connectionRepository.save(conn);
 
         String scopes = GmailScopes.GMAIL_READONLY + " " + GmailScopes.GMAIL_SEND;
@@ -126,7 +137,7 @@ public class GmailService {
         if (!state.startsWith(adminUsername + ":")) {
             return false;
         }
-        GmailConnection conn = connectionRepository.findById(SINGLE_ROW_ID).orElse(null);
+        GmailConnection conn = findSingletonConnection().orElse(null);
         boolean stateExpired = conn != null
                 && conn.getOauthStateCreatedAt() != null
                 && Instant.now().isAfter(conn.getOauthStateCreatedAt().plusSeconds(OAUTH_STATE_TTL_SECONDS));
@@ -165,7 +176,9 @@ public class GmailService {
 
             conn.setEmail(profile.getEmailAddress());
             conn.setEncryptedAccessToken(encryptionService.encrypt(accessToken));
-            conn.setEncryptedRefreshToken(encryptionService.encrypt(refreshToken));
+            if (refreshToken != null && !refreshToken.isBlank()) {
+                conn.setEncryptedRefreshToken(encryptionService.encrypt(refreshToken));
+            }
             conn.setTokenExpiry(Instant.now().plusSeconds(expiresInSeconds != null ? expiresInSeconds : 3600));
             conn.setHistoryId(profile.getHistoryId());
             connectionRepository.save(conn);
@@ -180,7 +193,11 @@ public class GmailService {
     // ─── Disconnect ──────────────────────────────────────────────────────
 
     public void disconnect() {
-        connectionRepository.findById(SINGLE_ROW_ID).ifPresent(conn -> {
+        List<GmailConnection> connections = connectionRepository.findAll();
+        if (connections.isEmpty()) {
+            return;
+        }
+        for (GmailConnection conn : connections) {
             try {
                 String accessToken = encryptionService.decrypt(conn.getEncryptedAccessToken());
                 if (accessToken != null) {
@@ -193,8 +210,8 @@ public class GmailService {
                 }
             } catch (Exception ignored) {
             }
-            connectionRepository.delete(conn);
-        });
+        }
+        connectionRepository.deleteAll();
     }
 
     // ─── Dynamic News Feed Fetcher ───────────────────────────────────────
@@ -202,7 +219,8 @@ public class GmailService {
     public List<Map<String, String>> getNewsEmails(List<String> senders) {
         List<Map<String, String>> emailList = new ArrayList<>();
         try {
-            GmailConnection conn = connectionRepository.findById(SINGLE_ROW_ID)
+            GmailConnection conn = findSingletonConnection()
+                    .filter(c -> c.getEncryptedRefreshToken() != null || c.getEncryptedAccessToken() != null)
                     .orElseThrow(() -> new GmailAccessRevokedException("Gmail is not connected — please connect first"));
 
             Gmail service = buildGmailClient(conn);
@@ -248,6 +266,10 @@ public class GmailService {
                 emptyInfo.put("snippet", "No news emails found.");
                 emailList.add(emptyInfo);
             }
+        } catch (GmailAccessRevokedException e) {
+            Map<String, String> errorInfo = new HashMap<>();
+            errorInfo.put("error", e.getMessage());
+            emailList.add(errorInfo);
         } catch (Exception e) {
             log.warn("Failed to fetch Gmail news emails: {}", e.getMessage());
             Map<String, String> errorInfo = new HashMap<>();
@@ -282,7 +304,8 @@ public class GmailService {
     // ─── Sync ────────────────────────────────────────────────────────────
 
     public GmailSyncResponse sync() {
-        GmailConnection conn = connectionRepository.findById(SINGLE_ROW_ID)
+        GmailConnection conn = findSingletonConnection()
+                .filter(c -> c.getEncryptedRefreshToken() != null || c.getEncryptedAccessToken() != null)
                 .orElseThrow(() -> new GmailAccessRevokedException("Gmail is not connected — please connect first"));
 
         try {
@@ -619,7 +642,7 @@ public class GmailService {
     }
 
     public boolean isConnected() {
-        return connectionRepository.findById(SINGLE_ROW_ID)
+        return findSingletonConnection()
                 .map(c -> c.getEncryptedRefreshToken() != null || c.getEncryptedAccessToken() != null)
                 .orElse(false);
     }
@@ -637,7 +660,8 @@ public class GmailService {
             safeSubject = "Nexora Update";
         }
 
-        GmailConnection conn = connectionRepository.findById(SINGLE_ROW_ID)
+        GmailConnection conn = findSingletonConnection()
+                .filter(c -> c.getEncryptedRefreshToken() != null || c.getEncryptedAccessToken() != null)
                 .orElseThrow(() -> new GmailAccessRevokedException("Gmail is not connected — please connect Gmail first"));
 
         Gmail gmail = buildGmailClient(conn);

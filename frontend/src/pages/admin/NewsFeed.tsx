@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import AdminLayout from "../../components/admin/AdminLayout";
 import GmailConnectionPanel from "../../components/admin/GmailConnectionPanel";
-import { fetchGmailNewsBySenders, type GmailFetchedEmail } from "../../lib/newsFeed";
+import { fetchGmailNewsBySenders, useGmailStatus, type GmailFetchedEmail } from "../../lib/newsFeed";
 
 interface Sender {
   id: string;
@@ -50,9 +50,10 @@ export default function NewsFeed() {
   const [handleInput, setHandleInput] = useState("");
   const [formError, setFormError] = useState("");
 
+  const { status: gmailStatus, loading: gmailStatusLoading } = useGmailStatus();
   const [emails, setEmails] = useState<GmailFetchedEmail[]>([]);
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [lastFetched, setLastFetched] = useState<Date | null>(null);
 
@@ -70,13 +71,18 @@ export default function NewsFeed() {
     }
   }, [senders]);
 
-  // Initial load only — re-fetching on every sender edit would fire a live
-  // Gmail query per keystroke/add/remove. The explicit "Fetch news" button
-  // (and re-opening this page) is the trigger, matching the prototype.
+  // Fetch once Gmail is connected; when disconnected, clear stale list/errors cleanly.
   useEffect(() => {
+    if (gmailStatusLoading) return;
+    if (!gmailStatus.connected) {
+      setEmails([]);
+      setFetchError(null);
+      setLoading(false);
+      return;
+    }
     fetchNews();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [gmailStatus.connected, gmailStatusLoading]);
 
   const addSender = (e: FormEvent) => {
     e.preventDefault();
@@ -139,7 +145,7 @@ export default function NewsFeed() {
           </button>
           <button
             onClick={fetchNews}
-            disabled={loading}
+            disabled={loading || !gmailStatus.connected}
             className="flex items-center gap-1.5 rounded-md bg-indigo-600 px-3.5 py-1.5 font-mono text-xs font-semibold text-white hover:bg-indigo-700 transition-colors disabled:opacity-50"
           >
             <svg
@@ -174,7 +180,11 @@ export default function NewsFeed() {
           </span>
         </div>
 
-        {loading && emails.length === 0 && !fetchError ? (
+        {!gmailStatusLoading && !gmailStatus.connected ? (
+          <div className="py-16 text-center font-mono text-sm text-zinc-400">
+            Connect Gmail above to fetch newsletter emails.
+          </div>
+        ) : loading && emails.length === 0 && !fetchError ? (
           <div className="py-16 text-center font-mono text-sm text-zinc-400">Loading emails…</div>
         ) : emails.length === 0 && !fetchError ? (
           <div className="py-16 text-center font-mono text-sm text-zinc-400">

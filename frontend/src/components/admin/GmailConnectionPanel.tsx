@@ -6,6 +6,27 @@ import {
   syncGmailNow,
 } from "../../lib/newsFeed";
 
+function formatActionError(err: unknown, fallback: string): string {
+  if (err instanceof Error && err.message) {
+    const raw = err.message.trim();
+    if (raw.startsWith("{")) {
+      try {
+        const parsed = JSON.parse(raw) as { error?: unknown; message?: unknown };
+        if (typeof parsed.error === "string" && parsed.error.trim()) {
+          return parsed.error.trim();
+        }
+        if (typeof parsed.message === "string" && parsed.message.trim()) {
+          return parsed.message.trim();
+        }
+      } catch {
+        // Fallback to raw text
+      }
+    }
+    return raw;
+  }
+  return fallback;
+}
+
 function formatSyncedAt(iso?: string): string {
   if (!iso) return "Never";
   try {
@@ -45,7 +66,7 @@ export default function GmailConnectionPanel({ onSynced }: GmailConnectionPanelP
       }
       window.location.href = parsed.href;
     } catch (e) {
-      setActionError(e instanceof Error ? e.message : "Failed to start Gmail connection.");
+      setActionError(formatActionError(e, "Failed to start Gmail connection."));
       setConnecting(false);
     }
   };
@@ -59,7 +80,7 @@ export default function GmailConnectionPanel({ onSynced }: GmailConnectionPanelP
       setSyncNote(`Imported ${result.imported}, skipped ${result.skipped}.`);
       onSynced?.();
     } catch (e) {
-      setActionError(e instanceof Error ? e.message : "Sync failed. Please try again.");
+      setActionError(formatActionError(e, "Sync failed. Please try again."));
     } finally {
       setSyncing(false);
     }
@@ -72,7 +93,7 @@ export default function GmailConnectionPanel({ onSynced }: GmailConnectionPanelP
       await disconnectGmail();
       setConfirmDisconnect(false);
     } catch (e) {
-      setActionError(e instanceof Error ? e.message : "Failed to disconnect Gmail.");
+      setActionError(formatActionError(e, "Failed to disconnect Gmail."));
     } finally {
       setDisconnecting(false);
     }
@@ -113,32 +134,33 @@ export default function GmailConnectionPanel({ onSynced }: GmailConnectionPanelP
   // ---- Not connected ----
   if (!status.connected) {
     return (
-      <div className="mb-5 flex flex-col gap-3 rounded-xl border border-zinc-200 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-zinc-100">
-            <svg className="h-4 w-4 text-zinc-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-            </svg>
+      <div className="mb-5 rounded-xl border border-zinc-200 bg-white p-5 shadow-sm">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-zinc-100">
+              <svg className="h-4 w-4 text-zinc-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+              </svg>
+            </div>
+            <div>
+              <p className="text-sm font-medium text-zinc-900">Gmail not connected</p>
+              <p className="font-mono text-xs text-zinc-400">
+                Connect to pull in your subscribed newsletter/news emails.
+              </p>
+            </div>
           </div>
-          <div>
-            <p className="text-sm font-medium text-zinc-900">Gmail not connected</p>
-            <p className="font-mono text-xs text-zinc-400">
-              Connect to pull in your subscribed newsletter/news emails.
-            </p>
-          </div>
+          <button
+            onClick={handleConnect}
+            disabled={connecting}
+            className="flex-shrink-0 rounded-md bg-indigo-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-indigo-700 transition-colors disabled:opacity-50"
+          >
+            {connecting ? "Redirecting…" : "Connect Gmail"}
+          </button>
         </div>
         {actionError && (
-          <p className="text-sm text-red-600 sm:hidden">{actionError}</p>
-        )}
-        <button
-          onClick={handleConnect}
-          disabled={connecting}
-          className="flex-shrink-0 rounded-md bg-indigo-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-indigo-700 transition-colors disabled:opacity-50"
-        >
-          {connecting ? "Redirecting…" : "Connect Gmail"}
-        </button>
-        {actionError && (
-          <p className="hidden text-sm text-red-600 sm:block">{actionError}</p>
+          <p className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+            {actionError}
+          </p>
         )}
       </div>
     );
