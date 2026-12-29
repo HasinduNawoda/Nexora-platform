@@ -1,22 +1,22 @@
 import StaticPageLayout, { Section } from "../../components/StaticPageLayout";
 import { SITE } from "../../lib/siteConfig";
 
-const LAST_UPDATED = "July 2026";
+const LAST_UPDATED = "December 2026";
 
 export default function PrivacyPolicy() {
   return (
     <StaticPageLayout title="Privacy Policy" subtitle={`Last updated: ${LAST_UPDATED}`}>
       <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
         This is a plain-language draft written to accurately describe how {SITE.name} currently
-        operates. It hasn't been reviewed by a lawyer. If you start running paid ads, collecting
-        data beyond basic site analytics, or serving readers under GDPR/UK GDPR specifically, have
-        this reviewed by a qualified professional before relying on it.
+        operates. It hasn&apos;t been reviewed by a lawyer. If you start running paid ads or serving
+        readers under GDPR/UK GDPR specifically, have this reviewed by a qualified professional
+        before relying on it.
       </div>
 
       <Section heading="Who we are">
         <p>
           {SITE.name} is an independent technology news site. This policy explains what
-          information we collect from visitors and how it's used. If you have questions, contact
+          information we collect from visitors and how it&apos;s used. If you have questions, contact
           us at{" "}
           <a href={`mailto:${SITE.contactEmail}`} className="text-[#3D5AFE] hover:underline">
             {SITE.contactEmail}
@@ -27,19 +27,22 @@ export default function PrivacyPolicy() {
 
       <Section heading="Information we collect">
         <p>
-          We don't currently require an account to read {SITE.name}, so we don't collect names,
-          emails, or passwords from readers. Our hosting and analytics providers automatically log
-          standard technical information for every visit — things like IP address, browser type,
-          device type, referring page, and pages viewed — the same information almost every
-          website collects to keep the site running and understand basic traffic patterns.
+          You can read {SITE.name} without creating an account. If you choose to register a reader
+          account, we store your username, password hash, optional email address and profile avatar,
+          as well as comments, bookmarks, likes, and reading preferences you create. Our hosting
+          and edge providers also process standard technical request metadata (such as IP address,
+          browser type, and requested paths) for security rate limiting and bot protection.
         </p>
       </Section>
 
       <Section heading="Cookies">
         <p>
-          We don't currently use advertising or tracking cookies. If that changes — for example,
-          if we add a newsletter, comments, or an ad network in the future — this policy will be
-          updated first, and we'll add a way for you to control that where required by law.
+          We use strictly necessary first-party cookies (<code>nexora_session</code> and{" "}
+          <code>nexora_csrf</code>) to keep signed-in sessions active and protect requests against
+          cross-site request forgery, along with a lightweight preference cookie (
+          <code>nexora_consent</code>) to remember your cookie banner choice. We do not use
+          third-party advertising or cross-site tracking cookies. You can update your choice
+          anytime using <strong>Cookie Settings</strong> in the footer.
         </p>
       </Section>
 

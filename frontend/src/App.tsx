@@ -22,6 +22,7 @@ import CategoryManager from "./pages/admin/CategoryManager";
 import { api, setSessionHint } from "./lib/api";
 import { EmaProvider } from "./lib/emaContext";
 import EmaChatWidget from "./components/chat/EmaChatWidget";
+import CookieBanner from "./components/CookieBanner";
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<"checking" | "valid" | "invalid">("checking");
@@ -144,6 +145,7 @@ export default function App() {
         <Route path="/admin/users" element={<ProtectedRoute><RegisteredUsers /></ProtectedRoute>} />
       </Routes>
       <EmaChatWidget />
+      <CookieBanner />
       </EmaProvider>
     </BrowserRouter>
   );

@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { useCategories } from "../lib/categories";
+import { openCookieSettings } from "../lib/cookieConsent";
 import { SITE, SOCIAL_LINKS, CONTACT_LINKS } from "../lib/siteConfig";
 import Logo from "./Logo";
 
@@ -127,6 +128,15 @@ export default function Footer() {
                 <Link to="/terms" className="text-sm text-slate-300 transition-colors hover:text-white">
                   Terms of Service
                 </Link>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={openCookieSettings}
+                  className="cursor-pointer text-sm text-slate-300 transition-colors hover:text-white"
+                >
+                  Cookie Settings
+                </button>
               </li>
             </ul>
           </div>
