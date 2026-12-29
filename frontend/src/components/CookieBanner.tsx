@@ -102,11 +102,11 @@ export default function CookieBanner() {
           transition={{ duration: 0.22, ease: "easeOut" }}
           className="fixed right-4 bottom-24 left-4 z-40 sm:right-5 sm:bottom-5 sm:left-auto sm:w-[440px]"
         >
-          <div className="relative overflow-hidden rounded-2xl border border-white/75 bg-gradient-to-br from-white/55 via-white/32 to-slate-200/28 p-6 text-[#0B0F1A] shadow-[0_24px_60px_-14px_rgba(11,15,26,0.3),inset_0_1.5px_0_rgba(255,255,255,0.9),inset_1px_0_0_rgba(255,255,255,0.6),inset_0_-1px_0_rgba(15,23,42,0.08)] ring-1 ring-slate-900/12 backdrop-blur-2xl backdrop-saturate-[180%]">
+          <div className="relative overflow-hidden rounded-2xl border border-white/60 bg-gradient-to-br from-white/28 via-white/14 to-white/20 p-6 text-[#0B0F1A] shadow-[0_24px_60px_-14px_rgba(11,15,26,0.28),inset_0_1.5px_0_rgba(255,255,255,0.85),inset_1px_0_0_rgba(255,255,255,0.5),inset_0_-1px_0_rgba(15,23,42,0.06)] ring-1 ring-slate-900/10 backdrop-blur-lg backdrop-saturate-[180%]">
             {/* Subtle diagonal glass light reflection */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/20 to-white/45"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/5 to-white/18"
             />
             <CookieWatermark />
 
@@ -139,7 +139,7 @@ export default function CookieBanner() {
                     transition={{ duration: 0.18, ease: "easeOut" }}
                     className="overflow-hidden"
                   >
-                    <div className="mt-4 space-y-2.5 rounded-xl border border-white/65 bg-white/40 p-3.5 text-xs shadow-[inset_0_1px_0_rgba(255,255,255,0.75)] ring-1 ring-slate-900/8 backdrop-blur-md">
+                    <div className="mt-4 space-y-2.5 rounded-xl border border-white/50 bg-white/22 p-3.5 text-xs shadow-[inset_0_1px_0_rgba(255,255,255,0.65)] ring-1 ring-slate-900/8 backdrop-blur-md">
                       <div className="flex items-start justify-between gap-3">
                         <div>
                           <p className="font-semibold text-[#0B0F1A]">Strictly Necessary</p>
