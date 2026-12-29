@@ -95,6 +95,7 @@ public class SecurityConfig {
             return false;
         }
         return "/api/chat".equals(path)
+                || path.startsWith("/api/newsletter/")
                 || "/api/articles".equals(path)
                 || path.startsWith("/api/articles/")
                 || "/api/categories".equals(path)
@@ -148,6 +149,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/logout").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/user/login").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/chat").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/newsletter/subscribe", "/api/newsletter/unsubscribe").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/articles/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/categories/**").permitAll()
                         // Decoy honeypot endpoints that trap automated scanners before quarantine

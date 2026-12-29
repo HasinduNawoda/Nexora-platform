@@ -47,6 +47,7 @@ export default function ReaderAuthPage() {
   // Sign Up state
   const [signUpUsername, setSignUpUsername] = useState("");
   const [signUpEmail, setSignUpEmail] = useState("");
+  const [signUpNewsletterOptIn, setSignUpNewsletterOptIn] = useState(false);
   const [signUpPassword, setSignUpPassword] = useState("");
   const [signUpConfirm, setSignUpConfirm] = useState("");
   const [signUpWebsite, setSignUpWebsite] = useState("");
@@ -103,10 +104,14 @@ export default function ReaderAuthPage() {
       setSignUpError("Passwords do not match.");
       return;
     }
+    if (signUpNewsletterOptIn && !signUpEmail.trim()) {
+      setSignUpError("Please enter your email address to receive daily news updates.");
+      return;
+    }
 
     setSignUpLoading(true);
     try {
-      await registerReader(trimmedUser, signUpPassword, signUpWebsite, signUpEmail);
+      await registerReader(trimmedUser, signUpPassword, signUpWebsite, signUpEmail, signUpNewsletterOptIn);
       navigate("/preferences?onboarding=1", { replace: true });
     } catch (err) {
       setSignUpError(extractAuthError(err, "Could not create account. Please try again."));
@@ -336,13 +341,17 @@ export default function ReaderAuthPage() {
                     htmlFor="reg-email"
                     className="mb-1 block font-mono text-xs font-medium uppercase tracking-wide text-slate-600"
                   >
-                    Email <span className="font-normal text-slate-400">(optional)</span>
+                    Email{" "}
+                    <span className="font-normal text-slate-400">
+                      {signUpNewsletterOptIn ? "(required for updates)" : "(optional)"}
+                    </span>
                   </label>
                   <input
                     id="reg-email"
                     type="email"
                     autoComplete="email"
                     maxLength={120}
+                    required={signUpNewsletterOptIn}
                     value={signUpEmail}
                     onChange={(e) => setSignUpEmail(e.target.value)}
                     placeholder="you@example.com"
@@ -400,6 +409,34 @@ export default function ReaderAuthPage() {
                     className="nexora-input w-full rounded-md px-3 py-1.5 text-sm text-[#0B0F1A]"
                   />
                 </div>
+
+                <fieldset className="rounded-xl border border-slate-200/80 bg-gradient-to-r from-[#00A8FF]/[0.06] via-[#3D5AFE]/[0.04] to-[#7C3AED]/[0.06] px-3 py-2">
+                  <legend className="px-1 font-mono text-[10.5px] font-medium uppercase tracking-wide text-slate-600">
+                    Daily Gmail news updates?
+                  </legend>
+                  <div className="mt-1 flex items-center gap-4 text-xs text-slate-700">
+                    <label className="flex cursor-pointer items-center gap-1.5">
+                      <input
+                        type="radio"
+                        name="newsletterOptIn"
+                        checked={signUpNewsletterOptIn}
+                        onChange={() => setSignUpNewsletterOptIn(true)}
+                        className="accent-[#3D5AFE]"
+                      />
+                      <span>Yes, send updates</span>
+                    </label>
+                    <label className="flex cursor-pointer items-center gap-1.5">
+                      <input
+                        type="radio"
+                        name="newsletterOptIn"
+                        checked={!signUpNewsletterOptIn}
+                        onChange={() => setSignUpNewsletterOptIn(false)}
+                        className="accent-[#3D5AFE]"
+                      />
+                      <span>No thanks</span>
+                    </label>
+                  </div>
+                </fieldset>
 
                 {signUpError && (
                   <div className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-200">

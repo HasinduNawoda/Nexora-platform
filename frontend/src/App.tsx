@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import ScrollToTop from "./components/ScrollToTop";
 import NewsFeed from "./pages/admin/NewsFeed";
+import NewsletterStudio from "./pages/admin/NewsletterStudio";
 import GmailCallback from "./pages/admin/GmailCallback";
 import RegisteredUsers from "./pages/admin/RegisteredUsers";
+import UnsubscribePage from "./pages/UnsubscribePage";
 import Homepage from "./pages/Homepage";
 import ArticlePage from "./pages/ArticlePage";
 import About from "./pages/About";
@@ -21,8 +23,10 @@ import ArticleEditor from "./pages/admin/ArticleEditor";
 import CategoryManager from "./pages/admin/CategoryManager";
 import { api, setSessionHint } from "./lib/api";
 import { EmaProvider } from "./lib/emaContext";
+import { NewsletterProvider } from "./lib/newsletterContext";
 import EmaChatWidget from "./components/chat/EmaChatWidget";
 import CookieBanner from "./components/CookieBanner";
+import FollowModal from "./components/FollowModal";
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<"checking" | "valid" | "invalid">("checking");
@@ -111,6 +115,7 @@ function UserProtectedRoute({ children }: { children: React.ReactNode }) {
 export default function App() {
   return (
     <BrowserRouter>
+      <NewsletterProvider>
       <EmaProvider>
       <ScrollToTop />
       <Routes>
@@ -120,6 +125,7 @@ export default function App() {
         <Route path="/about" element={<About />} />
         <Route path="/privacy" element={<PrivacyPolicy />} />
         <Route path="/terms" element={<TermsOfService />} />
+        <Route path="/unsubscribe" element={<UnsubscribePage />} />
 
         {/* Reader auth & personalized pages */}
         <Route path="/login" element={<ReaderAuthPage />} />
@@ -142,11 +148,14 @@ export default function App() {
         <Route path="/admin/articles/:id/edit" element={<ProtectedRoute><ArticleEditor /></ProtectedRoute>} />
         <Route path="/admin/categories" element={<ProtectedRoute><CategoryManager /></ProtectedRoute>} />
         <Route path="/admin/news-feed" element={<ProtectedRoute><NewsFeed /></ProtectedRoute>} />
+        <Route path="/admin/newsletter" element={<ProtectedRoute><NewsletterStudio /></ProtectedRoute>} />
         <Route path="/admin/users" element={<ProtectedRoute><RegisteredUsers /></ProtectedRoute>} />
       </Routes>
       <EmaChatWidget />
       <CookieBanner />
+      <FollowModal />
       </EmaProvider>
+      </NewsletterProvider>
     </BrowserRouter>
   );
 }

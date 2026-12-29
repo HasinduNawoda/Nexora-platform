@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import type { Article, CategoryFilter } from "../types";
 import { useCategories } from "../lib/categories";
 import { isSafeAvatarUrl, logoutSession, useAuthSession } from "../lib/auth";
+import { useNewsletter } from "../lib/useNewsletter";
 import SearchBar from "./SearchBar";
 import Logo from "./Logo";
 
@@ -31,6 +32,7 @@ export default function Header({
   const navigate = useNavigate();
   const { categories } = useCategories();
   const { session } = useAuthSession();
+  const { openFollowModal, isFollowed } = useNewsletter();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -83,6 +85,15 @@ export default function Header({
 
         {session ? (
           <div className="flex shrink-0 items-center gap-2.5">
+            {session.role === "USER" && !isFollowed && (
+              <button
+                type="button"
+                onClick={openFollowModal}
+                className="hidden cursor-pointer items-center gap-1.5 rounded-xl border border-white/60 bg-gradient-to-r from-[#00A8FF]/[0.16] via-[#3D5AFE]/[0.12] to-[#7C3AED]/[0.18] px-3 py-1.5 text-xs font-semibold text-[#0B0F1A] shadow-xs ring-1 ring-[#3D5AFE]/25 backdrop-blur-md transition hover:brightness-95 sm:inline-flex"
+              >
+                Follow
+              </button>
+            )}
             {session.role === "USER" ? (
               <Link
                 to="/for-you"
@@ -231,6 +242,15 @@ export default function Header({
           </div>
         ) : (
           <div className="flex shrink-0 items-center gap-2">
+            {!isFollowed && (
+              <button
+                type="button"
+                onClick={openFollowModal}
+                className="cursor-pointer rounded-xl border border-white/60 bg-gradient-to-r from-[#00A8FF]/[0.16] via-[#3D5AFE]/[0.12] to-[#7C3AED]/[0.18] px-3 py-1.5 text-xs font-semibold text-[#0B0F1A] shadow-xs ring-1 ring-[#3D5AFE]/25 backdrop-blur-md transition hover:brightness-95"
+              >
+                Follow
+              </button>
+            )}
             <Link
               to="/login"
               className="nexora-border-pill rounded-md px-3 py-1.5 text-sm font-medium text-[#0B0F1A]"

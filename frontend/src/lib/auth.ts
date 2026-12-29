@@ -55,7 +55,13 @@ export async function refreshAuthSession(force = false): Promise<AuthSession | n
   }
 
   inflightCheck = api
-    .get<{ username: string; role?: UserRole; email?: string | null; avatarUrl?: string | null }>("/auth/me")
+    .get<{
+      username: string;
+      role?: UserRole;
+      email?: string | null;
+      avatarUrl?: string | null;
+      newsletterSubscribed?: boolean;
+    }>("/auth/me")
     .then((res) => {
       const role: UserRole = res.role === "ADMIN" ? "ADMIN" : "USER";
       cachedSession = {
@@ -63,6 +69,7 @@ export async function refreshAuthSession(force = false): Promise<AuthSession | n
         role,
         email: res.email ?? null,
         avatarUrl: res.avatarUrl ?? null,
+        newsletterSubscribed: Boolean(res.newsletterSubscribed),
       };
       sessionChecked = true;
       setSessionHint(true);
@@ -107,13 +114,15 @@ export async function registerReader(
   username: string,
   password: string,
   website = "",
-  email = ""
+  email = "",
+  newsletterOptIn = false
 ): Promise<AuthSession | null> {
   const trimmedEmail = email.trim();
   await api.post("/auth/register", {
     username: username.trim(),
     password,
     website,
+    newsletterOptIn,
     ...(trimmedEmail ? { email: trimmedEmail } : {}),
   });
   setSessionHint(true);

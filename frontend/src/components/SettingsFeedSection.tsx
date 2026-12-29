@@ -1,4 +1,10 @@
 import { useEffect, useState } from "react";
+import { refreshAuthSession } from "../lib/auth";
+import {
+  fetchUserNewsletterStatus,
+  updateUserNewsletterPreference,
+} from "../lib/newsletterApi";
+import { useNewsletter } from "../lib/useNewsletter";
 import { setLocalReaderSettings } from "../lib/readerSettings";
 import {
   fetchFeedSettings,
@@ -38,6 +44,10 @@ export default function SettingsFeedSection() {
   const [highlightAskEnabled, setHighlightAskEnabled] = useState(true);
   const [readingFontSize, setReadingFontSize] = useState<ReadingFontSize>("STANDARD");
   const [dismissedCount, setDismissedCount] = useState(0);
+  const [newsletterSubscribed, setNewsletterSubscribed] = useState(false);
+  const [newsletterHasEmail, setNewsletterHasEmail] = useState(false);
+  const [newsletterBusy, setNewsletterBusy] = useState(false);
+  const { markFollowed, markUnfollowed } = useNewsletter();
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -62,6 +72,13 @@ export default function SettingsFeedSection() {
         setError(err instanceof Error ? err.message : "Could not load feed settings.");
       })
       .finally(() => setLoading(false));
+
+    fetchUserNewsletterStatus()
+      .then((res) => {
+        setNewsletterSubscribed(res.subscribed);
+        setNewsletterHasEmail(res.hasEmail);
+      })
+      .catch(() => {});
   }, []);
 
   const persistSettings = async (
@@ -101,6 +118,34 @@ export default function SettingsFeedSection() {
       setError(err instanceof Error ? err.message : "Could not save feed settings.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleToggleNewsletter = async () => {
+    if (newsletterBusy) return;
+    const next = !newsletterSubscribed;
+    setNewsletterBusy(true);
+    setMessage(null);
+    setError(null);
+    try {
+      const updated = await updateUserNewsletterPreference(next);
+      setNewsletterSubscribed(updated.subscribed);
+      setNewsletterHasEmail(updated.hasEmail);
+      if (updated.subscribed) {
+        markFollowed();
+      } else {
+        markUnfollowed();
+      }
+      void refreshAuthSession(true);
+      setMessage(
+        updated.subscribed
+          ? "Daily Gmail news updates enabled."
+          : "Daily Gmail news updates turned off."
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update email subscription.");
+    } finally {
+      setNewsletterBusy(false);
     }
   };
 
@@ -195,6 +240,35 @@ export default function SettingsFeedSection() {
               <span
                 className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
                   highlightAskEnabled && emaWidgetEnabled ? "translate-x-6" : "translate-x-1"
+                }`}
+              />
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between gap-4 border-t border-slate-100 pt-4">
+            <div>
+              <p className="font-display text-sm font-semibold text-[#0B0F1A]">
+                Daily Gmail news updates
+              </p>
+              <p className="mt-0.5 text-xs text-slate-500">
+                {newsletterHasEmail
+                  ? "Receive Nexora's curated daily article digest in your Gmail inbox."
+                  : "Add an email address in the Profile section above to enable email digests."}
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={newsletterSubscribed}
+              disabled={newsletterBusy || (!newsletterHasEmail && !newsletterSubscribed)}
+              onClick={() => void handleToggleNewsletter()}
+              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                newsletterSubscribed ? "nexora-btn" : "bg-slate-200"
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                  newsletterSubscribed ? "translate-x-6" : "translate-x-1"
                 }`}
               />
             </button>

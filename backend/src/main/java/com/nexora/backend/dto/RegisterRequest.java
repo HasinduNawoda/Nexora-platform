@@ -31,6 +31,8 @@ public class RegisterRequest {
     @Size(max = 200, message = "Invalid request")
     private String website;
 
+    private boolean newsletterOptIn = false;
+
     public String getUsername() { return username; }
     public void setUsername(String username) { this.username = username; }
 
@@ -42,4 +44,7 @@ public class RegisterRequest {
 
     public String getWebsite() { return website; }
     public void setWebsite(String website) { this.website = website; }
+
+    public boolean isNewsletterOptIn() { return newsletterOptIn; }
+    public void setNewsletterOptIn(boolean newsletterOptIn) { this.newsletterOptIn = newsletterOptIn; }
 }

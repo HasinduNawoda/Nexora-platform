@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { useCategories } from "../lib/categories";
 import { openCookieSettings } from "../lib/cookieConsent";
+import { useNewsletter } from "../lib/useNewsletter";
 import { SITE, SOCIAL_LINKS, CONTACT_LINKS } from "../lib/siteConfig";
 import Logo from "./Logo";
 
@@ -50,6 +51,7 @@ const SOCIALS = [
 export default function Footer() {
   const year = new Date().getFullYear();
   const { categories } = useCategories();
+  const { openFollowModal, isFollowed } = useNewsletter();
   const categoryLinks = [...categories.map((c) => c.name), "Uncategorized"];
 
   return (
@@ -110,6 +112,15 @@ export default function Footer() {
                 >
                   WhatsApp
                 </a>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={openFollowModal}
+                  className="cursor-pointer rounded-xl border border-white/25 bg-gradient-to-r from-[#00A8FF]/20 via-[#3D5AFE]/20 to-[#7C3AED]/20 px-3 py-1 text-xs font-semibold text-white ring-1 ring-white/15 backdrop-blur-md transition hover:border-white/40"
+                >
+                  {isFollowed ? "✓ Following Updates" : "Follow Updates"}
+                </button>
               </li>
             </ul>
           </div>

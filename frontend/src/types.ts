@@ -140,6 +140,7 @@ export interface AuthSession {
   role: UserRole;
   email?: string | null;
   avatarUrl?: string | null;
+  newsletterSubscribed?: boolean;
 }
 
 export type ReadingDepth = "ANY" | "QUICK_BRIEF" | "STANDARD" | "DEEP_DIVE";
@@ -324,4 +325,53 @@ export interface FeedSettings {
   highlightAskEnabled: boolean;
   readingFontSize: ReadingFontSize;
   dismissedCount: number;
+}
+
+export interface NewsletterUserStatus {
+  subscribed: boolean;
+  email?: string | null;
+  hasEmail: boolean;
+}
+
+export interface DigestArticleItem {
+  id: number;
+  title: string;
+  slug: string;
+  excerpt: string;
+  imagePath?: string | null;
+  date?: string | null;
+  alreadySent: boolean;
+}
+
+export interface NewsletterSettings {
+  autoSendEnabled: boolean;
+  autoSendHour: number;
+  autoSendMinute: number;
+  autoSendTimezone: string;
+  autoBaselineDate: string;
+  lastAutoAttemptDate?: string | null;
+}
+
+export interface NewsletterCampaign {
+  id: number;
+  subject: string;
+  mode: string;
+  articleCount: number;
+  recipientCount: number;
+  sentCount: number;
+  failedCount: number;
+  status: string;
+  errorSummary?: string | null;
+  sentAt?: string | null;
+}
+
+export interface NewsletterDashboard {
+  gmailConnected: boolean;
+  gmailEmail?: string | null;
+  activeSubscribers: number;
+  settings: NewsletterSettings;
+  queuedArticles: DigestArticleItem[];
+  recentPublishedArticles: DigestArticleItem[];
+  campaigns: NewsletterCampaign[];
+  defaultSubject: string;
 }

@@ -29,6 +29,10 @@ public interface ArticleRepository extends JpaRepository<Article, Long> {
 
     List<Article> findByStatus(ArticleStatus status);
 
+    List<Article> findByStatusAndDateGreaterThanEqualOrderByDateDescIdDesc(ArticleStatus status, LocalDate date);
+
+    List<Article> findTop20ByStatusOrderByDateDescIdDesc(ArticleStatus status);
+
     List<Article> findByTitleContainingIgnoreCaseOrContentContainingIgnoreCase(String title, String content);
 
     @Query("SELECT a FROM Article a WHERE a.status = :status " +

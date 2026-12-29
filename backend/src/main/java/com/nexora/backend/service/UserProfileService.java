@@ -28,6 +28,7 @@ import com.nexora.backend.repository.UserPreferenceRepository;
 import com.nexora.backend.security.MediaValidationUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -82,6 +83,9 @@ public class UserProfileService {
     private final PasswordEncoder passwordEncoder;
     private final boolean cloudinaryConfigured;
 
+    @Autowired(required = false)
+    private NewsletterService newsletterService;
+
     public UserProfileService(
             ReaderUserRepository readerUserRepository,
             UserArticleInteractionRepository interactionRepository,
@@ -116,6 +120,7 @@ public class UserProfileService {
     @Transactional
     public UserProfileResponse updateProfile(String username, UpdateUserProfileRequest request) {
         ReaderUser user = requireReaderUser(username);
+        String previousEmail = user.getEmail();
         if (request != null) {
             if (request.getEmail() != null) {
                 String trimmed = request.getEmail().trim().toLowerCase(Locale.ROOT);
@@ -135,6 +140,9 @@ public class UserProfileService {
             }
         }
         ReaderUser saved = readerUserRepository.save(user);
+        if (newsletterService != null) {
+            newsletterService.syncSubscriberOnProfileEmailChange(saved, previousEmail, saved.getEmail());
+        }
         return toProfileResponse(saved);
     }
 
@@ -360,6 +368,9 @@ public class UserProfileService {
 
         interactionRepository.deleteByUserId(user.getId());
         stateRepository.deleteByUserId(user.getId());
+        if (newsletterService != null) {
+            newsletterService.deleteSubscriberForReader(user.getId());
+        }
 
         userPreferenceRepository.findByUserId(user.getId()).ifPresent(pref -> {
             if (pref.getPreferredCategories() != null) {

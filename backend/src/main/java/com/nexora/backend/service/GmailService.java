@@ -102,11 +102,12 @@ public class GmailService {
         }
         connectionRepository.save(conn);
 
+        String scopes = GmailScopes.GMAIL_READONLY + " " + GmailScopes.GMAIL_SEND;
         String authUrl = "https://accounts.google.com/o/oauth2/v2/auth"
                 + "?client_id=" + urlEncode(clientId)
                 + "&redirect_uri=" + urlEncode(redirectUri)
                 + "&response_type=code"
-                + "&scope=" + urlEncode(GmailScopes.GMAIL_READONLY)
+                + "&scope=" + urlEncode(scopes)
                 + "&access_type=offline"
                 + "&prompt=consent"
                 + "&state=" + urlEncode(state);
@@ -614,6 +615,81 @@ public class GmailService {
         conn.setEncryptedRefreshToken(null);
         conn.setTokenExpiry(null);
         connectionRepository.save(conn);
+    }
+
+    public boolean isConnected() {
+        return connectionRepository.findById(SINGLE_ROW_ID)
+                .map(c -> c.getEncryptedRefreshToken() != null || c.getEncryptedAccessToken() != null)
+                .orElse(false);
+    }
+
+    public void sendHtmlEmail(String toEmail, String subject, String htmlBody, String plainTextBody) throws Exception {
+        if (toEmail == null || toEmail.isBlank()) {
+            throw new IllegalArgumentException("Recipient email is required");
+        }
+        String safeTo = stripHeaderControlChars(toEmail).trim();
+        if (safeTo.isEmpty() || !safeTo.contains("@")) {
+            throw new IllegalArgumentException("Invalid recipient email");
+        }
+        String safeSubject = stripHeaderControlChars(subject != null ? subject : "Nexora Update").trim();
+        if (safeSubject.isEmpty()) {
+            safeSubject = "Nexora Update";
+        }
+
+        GmailConnection conn = connectionRepository.findById(SINGLE_ROW_ID)
+                .orElseThrow(() -> new GmailAccessRevokedException("Gmail is not connected — please connect Gmail first"));
+
+        Gmail gmail = buildGmailClient(conn);
+        String fromEmail = conn.getEmail() != null ? stripHeaderControlChars(conn.getEmail()).trim() : "me";
+        String boundary = "nexora_" + UUID.randomUUID().toString().replace("-", "");
+        String encodedSubject = "=?UTF-8?B?" + Base64.getEncoder().encodeToString(safeSubject.getBytes(StandardCharsets.UTF_8)) + "?=";
+
+        StringBuilder rawMime = new StringBuilder();
+        rawMime.append("From: Nexora <").append(fromEmail).append(">\r\n");
+        rawMime.append("To: ").append(safeTo).append("\r\n");
+        rawMime.append("Subject: ").append(encodedSubject).append("\r\n");
+        rawMime.append("MIME-Version: 1.0\r\n");
+        rawMime.append("Content-Type: multipart/alternative; boundary=\"").append(boundary).append("\"\r\n\r\n");
+
+        String safeText = plainTextBody != null ? plainTextBody : "";
+        rawMime.append("--").append(boundary).append("\r\n");
+        rawMime.append("Content-Type: text/plain; charset=UTF-8\r\n");
+        rawMime.append("Content-Transfer-Encoding: base64\r\n\r\n");
+        rawMime.append(Base64.getMimeEncoder(76, new byte[]{'\r', '\n'})
+                .encodeToString(safeText.getBytes(StandardCharsets.UTF_8))).append("\r\n\r\n");
+
+        String safeHtml = htmlBody != null ? htmlBody : "";
+        rawMime.append("--").append(boundary).append("\r\n");
+        rawMime.append("Content-Type: text/html; charset=UTF-8\r\n");
+        rawMime.append("Content-Transfer-Encoding: base64\r\n\r\n");
+        rawMime.append(Base64.getMimeEncoder(76, new byte[]{'\r', '\n'})
+                .encodeToString(safeHtml.getBytes(StandardCharsets.UTF_8))).append("\r\n\r\n");
+
+        rawMime.append("--").append(boundary).append("--");
+
+        String encodedMessage = Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(rawMime.toString().getBytes(StandardCharsets.UTF_8));
+        Message gmailMessage = new Message();
+        gmailMessage.setRaw(encodedMessage);
+
+        try {
+            gmail.users().messages().send("me", gmailMessage).execute();
+        } catch (com.google.api.client.http.HttpResponseException e) {
+            if (e.getStatusCode() == 401) {
+                handleTokenError(conn);
+                throw new GmailAccessRevokedException("Gmail access was revoked — please reconnect Gmail");
+            }
+            if (e.getStatusCode() == 403) {
+                throw new IllegalStateException(
+                        "Gmail send permission missing — please disconnect and reconnect Gmail in News Feed to grant Send access."
+                );
+            }
+            throw e;
+        }
+    }
+
+    private String stripHeaderControlChars(String value) {
+        return value.replaceAll("[\\r\\n\\x00-\\x1F\\x7F]+", " ");
     }
 
     private static class SyncResult {

@@ -7,6 +7,7 @@ import Header from "../components/Header";
 import Footer from "../components/Footer";
 import Tag from "../components/Tag";
 import ArticleBody from "../components/ArticleBody";
+import { FollowArticleCard } from "../components/FollowModal";
 import loadingGif from "../assets/loading.gif";
 import { useEma } from "../lib/useEma";
 import { useAuthSession } from "../lib/auth";
@@ -476,6 +477,8 @@ export default function ArticlePage() {
 
         <ArticleBody blocks={article.content} />
         </article>
+
+        <FollowArticleCard />
 
         <section
           id="comments"

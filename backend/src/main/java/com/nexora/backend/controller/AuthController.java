@@ -14,9 +14,11 @@ import com.nexora.backend.security.JwtUtil;
 import com.nexora.backend.security.SecurityRoles;
 import com.nexora.backend.security.TokenRevocationService;
 import com.nexora.backend.service.LoginSecurityService;
+import com.nexora.backend.service.NewsletterService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -55,6 +57,9 @@ public class AuthController {
     private final LoginSecurityService loginSecurityService;
     private final boolean trustProxyHeaders;
     private final boolean forceSecureCookie;
+
+    @Autowired(required = false)
+    private NewsletterService newsletterService;
 
     public AuthController(
             AdminRepository adminRepository,
@@ -153,6 +158,12 @@ public class AuthController {
                     .body(Map.of("error", "Unable to create account with the provided username or email."));
         }
 
+        if (request.isNewsletterOptIn()
+                && (request.getEmail() == null || request.getEmail().trim().isEmpty())) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(Map.of("error", "Email address is required to receive news updates."));
+        }
+
         ReaderUser user = new ReaderUser();
         user.setUsername(username);
         user.setUsernameNormalized(normalized);
@@ -172,6 +183,9 @@ public class AuthController {
             UserPreference pref = new UserPreference();
             pref.setUser(saved);
             userPreferenceRepository.save(pref);
+            if (newsletterService != null) {
+                newsletterService.syncSubscriberOnRegistration(saved, request.isNewsletterOptIn());
+            }
 
             String token = saved.getTokenVersion() == 0
                     ? jwtUtil.generateToken(saved.getUsername(), SecurityRoles.USER)
@@ -295,6 +309,9 @@ public class AuthController {
                     .ifPresent(reader -> {
                         body.put("email", reader.getEmail());
                         body.put("avatarUrl", reader.getAvatarUrl());
+                        if (newsletterService != null) {
+                            body.put("newsletterSubscribed", newsletterService.isReaderSubscribed(reader));
+                        }
                     });
         }
         return ResponseEntity.ok(body);
