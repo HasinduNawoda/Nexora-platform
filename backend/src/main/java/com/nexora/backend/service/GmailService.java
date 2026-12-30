@@ -37,6 +37,9 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.regex.Pattern;
 
@@ -696,6 +699,15 @@ public class GmailService {
     }
 
     public void sendHtmlEmail(String toEmail, String subject, String htmlBody, String plainTextBody) throws Exception {
+        sendHtmlEmail(toEmail, subject, htmlBody, plainTextBody, null);
+    }
+
+    public void sendHtmlEmail(
+            String toEmail,
+            String subject,
+            String htmlBody,
+            String plainTextBody,
+            String unsubscribeUrl) throws Exception {
         if (toEmail == null || toEmail.isBlank()) {
             throw new IllegalArgumentException("Recipient email is required");
         }
@@ -714,34 +726,10 @@ public class GmailService {
 
         Gmail gmail = buildGmailClient(conn);
         String fromEmail = conn.getEmail() != null ? stripHeaderControlChars(conn.getEmail()).trim() : "me";
-        String boundary = "nexora_" + UUID.randomUUID().toString().replace("-", "");
-        String encodedSubject = "=?UTF-8?B?" + Base64.getEncoder().encodeToString(safeSubject.getBytes(StandardCharsets.UTF_8)) + "?=";
-
-        StringBuilder rawMime = new StringBuilder();
-        rawMime.append("From: Nexora <").append(fromEmail).append(">\r\n");
-        rawMime.append("To: ").append(safeTo).append("\r\n");
-        rawMime.append("Subject: ").append(encodedSubject).append("\r\n");
-        rawMime.append("MIME-Version: 1.0\r\n");
-        rawMime.append("Content-Type: multipart/alternative; boundary=\"").append(boundary).append("\"\r\n\r\n");
-
-        String safeText = plainTextBody != null ? plainTextBody : "";
-        rawMime.append("--").append(boundary).append("\r\n");
-        rawMime.append("Content-Type: text/plain; charset=UTF-8\r\n");
-        rawMime.append("Content-Transfer-Encoding: base64\r\n\r\n");
-        rawMime.append(Base64.getMimeEncoder(76, new byte[]{'\r', '\n'})
-                .encodeToString(safeText.getBytes(StandardCharsets.UTF_8))).append("\r\n\r\n");
-
-        String safeHtml = htmlBody != null ? htmlBody : "";
-        rawMime.append("--").append(boundary).append("\r\n");
-        rawMime.append("Content-Type: text/html; charset=UTF-8\r\n");
-        rawMime.append("Content-Transfer-Encoding: base64\r\n\r\n");
-        rawMime.append(Base64.getMimeEncoder(76, new byte[]{'\r', '\n'})
-                .encodeToString(safeHtml.getBytes(StandardCharsets.UTF_8))).append("\r\n\r\n");
-
-        rawMime.append("--").append(boundary).append("--");
+        String rawMessage = buildRawMimeMessage(fromEmail, safeTo, safeSubject, htmlBody, plainTextBody, unsubscribeUrl);
 
         String encodedMessage = Base64.getUrlEncoder().withoutPadding()
-                .encodeToString(rawMime.toString().getBytes(StandardCharsets.UTF_8));
+                .encodeToString(rawMessage.getBytes(StandardCharsets.UTF_8));
         Message gmailMessage = new Message();
         gmailMessage.setRaw(encodedMessage);
 
@@ -759,6 +747,100 @@ public class GmailService {
             }
             throw e;
         }
+    }
+
+    String buildRawMimeMessage(
+            String fromEmail,
+            String toEmail,
+            String subject,
+            String htmlBody,
+            String plainTextBody,
+            String unsubscribeUrl) {
+        String safeFrom = stripHeaderControlChars(fromEmail != null ? fromEmail : "me").trim();
+        String safeTo = stripHeaderControlChars(toEmail != null ? toEmail : "").trim();
+        String safeSubject = stripHeaderControlChars(subject != null ? subject : "Nexora Update").trim();
+        if (safeSubject.isEmpty()) {
+            safeSubject = "Nexora Update";
+        }
+
+        String boundary = "nexora_" + UUID.randomUUID().toString().replace("-", "");
+        String domain = safeFrom.contains("@") ? safeFrom.substring(safeFrom.indexOf('@') + 1) : "nexora.local";
+        if (domain.isBlank()) {
+            domain = "nexora.local";
+        }
+        String messageId = "<" + UUID.randomUUID() + "@" + domain + ">";
+        String rfcDate = DateTimeFormatter.RFC_1123_DATE_TIME.format(ZonedDateTime.now(ZoneOffset.UTC));
+
+        StringBuilder rawMime = new StringBuilder();
+        rawMime.append("From: Nexora <").append(safeFrom).append(">\r\n");
+        if (safeFrom.contains("@")) {
+            rawMime.append("Reply-To: ").append(safeFrom).append("\r\n");
+        }
+        rawMime.append("To: ").append(safeTo).append("\r\n");
+        rawMime.append("Subject: ").append(encodeRfc2047Subject(safeSubject)).append("\r\n");
+        rawMime.append("Date: ").append(rfcDate).append("\r\n");
+        rawMime.append("Message-ID: ").append(messageId).append("\r\n");
+        rawMime.append("MIME-Version: 1.0\r\n");
+        if (unsubscribeUrl != null && !unsubscribeUrl.isBlank()) {
+            String safeUnsub = stripHeaderControlChars(unsubscribeUrl).trim();
+            if (isSafeHttpUri(safeUnsub)) {
+                rawMime.append("List-Unsubscribe: <").append(safeUnsub).append(">\r\n");
+            }
+        }
+        rawMime.append("Content-Type: multipart/alternative; boundary=\"").append(boundary).append("\"\r\n\r\n");
+
+        String safeText = plainTextBody != null ? plainTextBody : "";
+        rawMime.append("--").append(boundary).append("\r\n");
+        rawMime.append("Content-Type: text/plain; charset=UTF-8\r\n");
+        rawMime.append("Content-Transfer-Encoding: base64\r\n\r\n");
+        rawMime.append(Base64.getMimeEncoder(76, new byte[]{'\r', '\n'})
+                .encodeToString(safeText.getBytes(StandardCharsets.UTF_8))).append("\r\n\r\n");
+
+        String safeHtml = htmlBody != null ? htmlBody : "";
+        rawMime.append("--").append(boundary).append("\r\n");
+        rawMime.append("Content-Type: text/html; charset=UTF-8\r\n");
+        rawMime.append("Content-Transfer-Encoding: base64\r\n\r\n");
+        rawMime.append(Base64.getMimeEncoder(76, new byte[]{'\r', '\n'})
+                .encodeToString(safeHtml.getBytes(StandardCharsets.UTF_8))).append("\r\n\r\n");
+
+        rawMime.append("--").append(boundary).append("--\r\n");
+        return rawMime.toString();
+    }
+
+    private String encodeRfc2047Subject(String subject) {
+        boolean purePrintableAscii = true;
+        for (int i = 0; i < subject.length(); i++) {
+            char ch = subject.charAt(i);
+            if (ch < 0x20 || ch > 0x7E) {
+                purePrintableAscii = false;
+                break;
+            }
+        }
+        if (purePrintableAscii) {
+            return subject;
+        }
+        // RFC 2047 limits each encoded-word to 75 characters (=?UTF-8?B?...?= leaves <= 45 UTF-8 bytes per word).
+        StringBuilder encoded = new StringBuilder();
+        byte[] utf8 = subject.getBytes(StandardCharsets.UTF_8);
+        int offset = 0;
+        while (offset < utf8.length) {
+            int end = Math.min(utf8.length, offset + 42);
+            while (end < utf8.length && (utf8[end] & 0xC0) == 0x80) {
+                end--;
+            }
+            if (end == offset) {
+                end = Math.min(utf8.length, offset + 45);
+            }
+            if (offset > 0) {
+                encoded.append("\r\n ");
+            }
+            byte[] slice = Arrays.copyOfRange(utf8, offset, end);
+            encoded.append("=?UTF-8?B?")
+                    .append(Base64.getEncoder().encodeToString(slice))
+                    .append("?=");
+            offset = end;
+        }
+        return encoded.toString();
     }
 
     private String stripHeaderControlChars(String value) {

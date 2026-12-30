@@ -587,7 +587,13 @@ public class NewsletterService {
                 try {
                     NewsletterEmailBuilder.RenderedEmail rendered = emailBuilder.build(
                             subject, articles, leadSummary, sub.getUnsubscribeToken());
-                    gmailService.sendHtmlEmail(sub.getEmail(), rendered.subject(), rendered.htmlBody(), rendered.plainTextBody());
+                    gmailService.sendHtmlEmail(
+                            sub.getEmail(),
+                            rendered.subject(),
+                            rendered.htmlBody(),
+                            rendered.plainTextBody(),
+                            rendered.unsubscribeUrl()
+                    );
                     sent++;
                 } catch (Exception ex) {
                     failed++;

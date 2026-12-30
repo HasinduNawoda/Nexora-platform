@@ -153,4 +153,33 @@ class GmailServiceAuthTest {
         assertEquals("Hello", item.getTitle());
         assertEquals("", item.getPreview());
     }
+
+    @Test
+    void buildRawMimeMessageIncludesDeliverabilityHeadersAndValidRfc2047Subject() {
+        String longUnicodeSubject = "Nexora Update — ".repeat(5) + "December 30, 2026";
+        String mime = gmailService.buildRawMimeMessage(
+                "hasindu.nexora@gmail.com",
+                "reader@example.com",
+                longUnicodeSubject,
+                "<p>Hello</p>",
+                "Hello",
+                "https://nexora.hasindunawoda78.workers.dev/unsubscribe?token=abc123"
+        );
+
+        assertTrue(mime.contains("From: Nexora <hasindu.nexora@gmail.com>\r\n"));
+        assertTrue(mime.contains("Reply-To: hasindu.nexora@gmail.com\r\n"));
+        assertTrue(mime.contains("To: reader@example.com\r\n"));
+        assertTrue(mime.contains("Date: "));
+        assertTrue(mime.contains("Message-ID: <"));
+        assertTrue(mime.contains("@gmail.com>\r\n"));
+        assertTrue(mime.contains("List-Unsubscribe: <https://nexora.hasindunawoda78.workers.dev/unsubscribe?token=abc123>\r\n"));
+        assertTrue(mime.endsWith("--\r\n"));
+
+        for (String line : mime.split("\r\n")) {
+            if (line.contains("=?UTF-8?B?")) {
+                String word = line.substring(line.indexOf("=?UTF-8?B?"));
+                assertTrue(word.length() <= 75, "RFC 2047 encoded-word exceeds 75 chars: " + word.length());
+            }
+        }
+    }
 }

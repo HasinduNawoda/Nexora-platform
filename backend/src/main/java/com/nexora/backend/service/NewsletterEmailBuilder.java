@@ -25,7 +25,10 @@ public class NewsletterEmailBuilder {
         this.siteBaseUrl = trimmed.endsWith("/") ? trimmed.substring(0, trimmed.length() - 1) : trimmed;
     }
 
-    public record RenderedEmail(String subject, String htmlBody, String plainTextBody) {
+    public record RenderedEmail(String subject, String htmlBody, String plainTextBody, String unsubscribeUrl) {
+        public RenderedEmail(String subject, String htmlBody, String plainTextBody) {
+            this(subject, htmlBody, plainTextBody, null);
+        }
     }
 
     public RenderedEmail build(
@@ -128,7 +131,7 @@ public class NewsletterEmailBuilder {
         text.append("----------------------------------------\n")
                 .append("Unsubscribe: ").append(unsubUrl).append("\n");
 
-        return new RenderedEmail(safeSubject, html.toString(), text.toString());
+        return new RenderedEmail(safeSubject, html.toString(), text.toString(), unsubUrl);
     }
 
     private String resolveAbsoluteImageUrl(String raw) {
